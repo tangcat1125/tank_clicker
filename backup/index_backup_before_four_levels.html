@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>星際防衛：戰車點擊戰記 - 關卡選單</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            background-color: #020617; /* slate 950 */
+            overflow-x: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+        }
+        #bgCanvas {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none;
+        }
+        .cyber-grid {
+            position: fixed; inset: 0;
+            background-image: 
+                linear-gradient(to right, rgba(59, 130, 246, 0.05) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(59, 130, 246, 0.05) 1px, transparent 1px);
+            background-size: 50px 50px;
+            z-index: 1; pointer-events: none;
+            transform: perspective(500px) rotateX(60deg) translateY(-100px) translateZ(-50px);
+            transform-origin: top center;
+            opacity: 0.5;
+            animation: gridMove 20s linear infinite;
+        }
+        @keyframes gridMove {
+            0% { background-position-y: 0px; }
+            100% { background-position-y: 1000px; }
+        }
+        .neon-glow {
+            text-shadow: 0 0 10px rgba(59, 130, 246, 0.6), 0 0 20px rgba(59, 130, 246, 0.4);
+        }
+        .neon-glow-red {
+            text-shadow: 0 0 10px rgba(239, 68, 68, 0.6), 0 0 20px rgba(239, 68, 68, 0.4);
+        }
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(59, 130, 246, 0.2);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.5), inset 0 0 20px rgba(59, 130, 246, 0.05);
+        }
+        .level-card {
+            transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+        }
+        .level-card:hover:not(.locked) {
+            transform: translateY(-5px);
+            border-color: rgba(59, 130, 246, 0.6);
+            box-shadow: 0 15px 30px rgba(59, 130, 246, 0.2);
+        }
+        .level-card.locked {
+            filter: grayscale(80%);
+            opacity: 0.55;
+            border-color: rgba(100, 116, 139, 0.2);
+        }
+    </style>
+</head>
+<body class="text-white relative min-h-screen pb-12">
+
+    <!-- 粒子星空畫布 -->
+    <canvas id="bgCanvas"></canvas>
+    
+    <!-- 3D 滾動科幻網格 -->
+    <div class="cyber-grid"></div>
+
+    <div class="relative z-10 max-w-6xl mx-auto px-4 pt-10">
+        <!-- 標題區域 -->
+        <header class="text-center mb-10 select-none">
+            <div class="inline-block px-4 py-1.5 bg-blue-500/10 border border-blue-500/30 rounded-full text-blue-400 font-semibold tracking-wider text-xs uppercase mb-3 animate-pulse">
+                TACTICAL COMBAT INTERFACE
+            </div>
+            <h1 class="text-5xl md:text-7xl font-black tracking-widest text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-cyan-300 to-indigo-500 neon-glow uppercase mb-4">
+                俯視星際防衛
+            </h1>
+            <p class="text-slate-400 max-w-2xl mx-auto text-sm md:text-base">
+                操作終極重裝戰車，瘋狂開砲掃蕩外星虫群與鋼鐵母艦。解鎖手勢技能、升級裝備核心，踏上宇宙制霸之路！
+            </p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-4 gap-8">
+            <!-- 左側資訊與數據面板 -->
+            <div class="lg:col-span-1 space-y-6">
+                <!-- 玩家數據核心 -->
+                <div class="glass-panel p-5 rounded-2xl border-l-4 border-l-blue-500">
+                    <h2 class="text-lg font-black tracking-wide text-blue-400 mb-4 flex items-center gap-2">
+                        <span>📊</span> 戰役記錄核心
+                    </h2>
+                    <div class="space-y-4 text-sm">
+                        <div class="flex justify-between border-b border-slate-800 pb-2">
+                            <span class="text-slate-400">解鎖關卡</span>
+                            <span id="statLevel" class="font-bold text-blue-300">1 / 5</span>
+                        </div>
+                        <div class="flex justify-between border-b border-slate-800 pb-2">
+                            <span class="text-slate-400">總收集晶片</span>
+                            <span id="statScrap" class="font-bold text-yellow-400">0 ⚙️</span>
+                        </div>
+                        <div class="flex justify-between border-b border-slate-800 pb-2">
+                            <span class="text-slate-400">主砲升級等級</span>
+                            <span id="statUpgradeDmg" class="font-bold text-red-300">Lv.0</span>
+                        </div>
+                        <div class="flex justify-between border-b border-slate-800 pb-2">
+                            <span class="text-slate-400">自動射擊等級</span>
+                            <span id="statUpgradeRate" class="font-bold text-green-300">Lv.0</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-400">護盾/無人機等級</span>
+                            <span id="statUpgradeDrone" class="font-bold text-purple-300">Lv.0 / Lv.0</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 手勢快速備忘 -->
+                <div class="glass-panel p-5 rounded-2xl">
+                    <h2 class="text-lg font-black tracking-wide text-cyan-400 mb-4 flex items-center gap-2">
+                        <span>🎮</span> 戰術手勢備忘
+                    </h2>
+                    <div class="space-y-3.5 text-xs text-slate-300">
+                        <div class="flex items-center gap-3">
+                            <span class="text-xl p-1 bg-slate-900 rounded-lg">⬆️</span>
+                            <div>
+                                <div class="font-bold text-orange-400">戰車處上滑</div>
+                                <div class="text-[11px] text-slate-500">直線火焰（大範圍穿透）</div>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <span class="text-xl p-1 bg-slate-900 rounded-lg">🌀</span>
+                            <div>
+                                <div class="font-bold text-slate-200">畫圈螺旋</div>
+                                <div class="text-[11px] text-slate-500">毀滅龍捲風（捲空與重創）</div>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <span class="text-xl p-1 bg-slate-900 rounded-lg">🖱️</span>
+                            <div>
+                                <div class="font-bold text-blue-300">快速連點 3 下</div>
+                                <div class="text-[11px] text-slate-500">追蹤彈群（鎖定敵軍輸出）</div>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <span class="text-xl p-1 bg-slate-900 rounded-lg">⏱️</span>
+                            <div>
+                                <div class="font-bold text-cyan-300">戰車長按 1.5 秒</div>
+                                <div class="text-[11px] text-slate-500">廣域雷擊（秒殺小兵+麻痺Boss）</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 進度重置 -->
+                <button id="btnReset" class="w-full py-2.5 bg-red-950/40 hover:bg-red-900/60 border border-red-500/30 text-red-300 text-xs font-semibold rounded-xl transition-all active:scale-[0.98]">
+                    ⚠️ 清除所有戰役進度
+                </button>
+            </div>
+
+            <!-- 右側關卡選擇卡片 -->
+            <div class="lg:col-span-3 space-y-4" id="levelContainer">
+                <!-- 關卡列表由 JS 動態載入 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 載入共用數據 -->
+    <script src="cardbank/game_data.js"></script>
+    <script>
+        // Web Audio Procedural Synth For Menu UI
+        class MenuAudioSynth {
+            constructor() {
+                this.ctx = null;
+            }
+            init() {
+                if (!this.ctx) {
+                    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+            }
+            playHover() {
+                this.init();
+                if (this.ctx.state === 'suspended') this.ctx.resume();
+                
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(440, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(880, this.ctx.currentTime + 0.08);
+                
+                gain.gain.setValueAtTime(0.04, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.08);
+                
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.08);
+            }
+            playClick() {
+                this.init();
+                if (this.ctx.state === 'suspended') this.ctx.resume();
+                
+                const osc1 = this.ctx.createOscillator();
+                const osc2 = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                
+                osc1.type = 'sawtooth';
+                osc1.frequency.setValueAtTime(150, this.ctx.currentTime);
+                osc1.frequency.linearRampToValueAtTime(600, this.ctx.currentTime + 0.15);
+                
+                osc2.type = 'sine';
+                osc2.frequency.setValueAtTime(300, this.ctx.currentTime);
+                osc2.frequency.linearRampToValueAtTime(1200, this.ctx.currentTime + 0.15);
+                
+                gain.gain.setValueAtTime(0.08, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.15);
+                
+                osc1.connect(gain);
+                osc2.connect(gain);
+                gain.connect(this.ctx.destination);
+                
+                osc1.start();
+                osc2.start();
+                osc1.stop(this.ctx.currentTime + 0.15);
+                osc2.stop(this.ctx.currentTime + 0.15);
+            }
+        }
+        
+        const synth = new MenuAudioSynth();
+
+        // 讀取進度
+        let unlockedLevels = parseInt(localStorage.getItem('tank_unlocked_levels') || '1');
+        let totalScrap = parseInt(localStorage.getItem('tank_scrap') || '0');
+        let upgradeLevels = JSON.parse(localStorage.getItem('tank_upgrades') || '{"clickDamage":0,"fireRate":0,"critMatrix":0,"shieldGenerator":0,"autoDrone":0}');
+        
+        // 更新左邊統計數據
+        document.getElementById('statLevel').innerText = `${unlockedLevels} / 5`;
+        document.getElementById('statScrap').innerText = `${totalScrap} ⚙️`;
+        document.getElementById('statUpgradeDmg').innerText = `Lv.${upgradeLevels.clickDamage}`;
+        document.getElementById('statUpgradeRate').innerText = `Lv.${upgradeLevels.fireRate}`;
+        document.getElementById('statUpgradeDrone').innerText = `Lv.${upgradeLevels.shieldGenerator} / Lv.${upgradeLevels.autoDrone}`;
+
+        // 動態生成關卡卡片
+        const container = document.getElementById('levelContainer');
+        container.innerHTML = '';
+        
+        window.GameData.LEVELS.forEach(lvl => {
+            const isLocked = lvl.id > unlockedLevels;
+            const starsHtml = '⭐'.repeat(lvl.stars) + '☆'.repeat(5 - lvl.stars);
+            
+            const card = document.createElement('div');
+            card.className = `level-card glass-panel p-6 rounded-2xl flex flex-col md:flex-row items-center justify-between border-l-4 ${isLocked ? 'locked border-l-slate-600' : 'border-l-blue-500'} relative overflow-hidden`;
+            
+            // 魔王關卡卡片內容
+            card.innerHTML = `
+                <!-- 背景微弱發光 -->
+                <div class="absolute inset-0 bg-gradient-to-r ${lvl.bgColor} opacity-10 pointer-events-none"></div>
+                
+                <div class="flex-1 space-y-2 select-none pointer-events-none">
+                    <div class="flex flex-wrap items-center gap-3">
+                        <span class="text-2xl font-black ${isLocked ? 'text-slate-400' : 'text-blue-400'} tracking-wider">LEVEL 0${lvl.id}</span>
+                        <span class="text-xs text-yellow-400 tracking-widest bg-yellow-400/10 px-2 py-0.5 rounded border border-yellow-400/20">${starsHtml}</span>
+                        ${isLocked ? '<span class="text-[10px] text-slate-500 bg-slate-900 border border-slate-800 px-1.5 py-0.5 rounded">🔒 戰術鎖定</span>' : '<span class="text-[10px] text-green-400 bg-green-900/10 border border-green-500/20 px-1.5 py-0.5 rounded">⚡ 已開闢戰線</span>'}
+                    </div>
+                    <h3 class="text-xl font-bold ${isLocked ? 'text-slate-400' : 'text-white'}">${lvl.name}</h3>
+                    <p class="text-slate-400 text-xs md:text-sm max-w-xl leading-relaxed">${lvl.desc}</p>
+                </div>
+                
+                <div class="mt-4 md:mt-0 md:ml-6 flex flex-col items-center justify-center w-full md:w-auto">
+                    ${isLocked ? `
+                        <button class="w-full md:w-40 py-3 bg-slate-800 border border-slate-700 text-slate-500 text-sm font-black rounded-xl cursor-not-allowed uppercase flex items-center justify-center gap-2">
+                            <span>🔒</span> 鎖定中
+                        </button>
+                    ` : `
+                        <button onclick="enterLevel(${lvl.id})" class="w-full md:w-40 py-3 bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 border border-blue-400/30 text-white text-sm font-black rounded-xl transition-all shadow-[0_0_15px_rgba(59,130,246,0.3)] active:scale-[0.97] uppercase flex items-center justify-center gap-2">
+                            <span>▶</span> 部署戰車
+                        </button>
+                    `}
+                </div>
+            `;
+            
+            // 滑鼠懸停與點擊音效
+            if (!isLocked) {
+                const btn = card.querySelector('button');
+                btn.addEventListener('mouseenter', () => synth.playHover());
+            }
+            container.appendChild(card);
+        });
+
+        function enterLevel(id) {
+            synth.playClick();
+            setTimeout(() => {
+                window.location.href = `play.html?level=${id}`;
+            }, 180);
+        }
+
+        // 重置進度按鈕
+        document.getElementById('btnReset').onclick = () => {
+            synth.playClick();
+            if (confirm('☠️ 警告：這將會清除你所有的戰役進度、晶片以及購買的升級！確定要重置嗎？')) {
+                localStorage.clear();
+                window.location.reload();
+            }
+        };
+
+        // ----------------------------------------------------
+        // Canvas 粒子星空背景
+        // ----------------------------------------------------
+        const canvas = document.getElementById('bgCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        let stars = [];
+        
+        function initStars() {
+            stars = [];
+            const count = Math.floor((canvas.width * canvas.height) / 8000);
+            for(let i=0; i<count; i++) {
+                stars.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    size: Math.random() * 1.5 + 0.5,
+                    speed: Math.random() * 0.15 + 0.05,
+                    alpha: Math.random()
+                });
+            }
+        }
+        
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            initStars();
+        }
+        
+        window.addEventListener('resize', resize);
+        resize();
+        
+        function animate() {
+            ctx.fillStyle = '#020617';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            stars.forEach(star => {
+                star.y += star.speed;
+                if(star.y > canvas.height) {
+                    star.y = 0;
+                    star.x = Math.random() * canvas.width;
+                }
+                
+                star.alpha += (Math.random() - 0.5) * 0.05;
+                star.alpha = Math.max(0.1, Math.min(0.9, star.alpha));
+                
+                ctx.fillStyle = `rgba(186, 230, 253, ${star.alpha})`; // sky-200
+                ctx.beginPath();
+                ctx.arc(star.x, star.y, star.size, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            
+            requestAnimationFrame(animate);
+        }
+        animate();
+    </script>
+</body>
+</html>

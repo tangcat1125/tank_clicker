@@ -1,0 +1,165 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Star Defender: Tank Clicker Chronicles - Manual</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background-color: #020617;
+            background-image: 
+                linear-gradient(to right, rgba(59, 130, 246, 0.03) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(59, 130, 246, 0.03) 1px, transparent 1px);
+            background-size: 40px 40px;
+        }
+        .neon-glow {
+            text-shadow: 0 0 10px rgba(59, 130, 246, 0.6), 0 0 20px rgba(59, 130, 246, 0.4);
+        }
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(59, 130, 246, 0.2);
+        }
+    </style>
+</head>
+<body class="text-slate-100 min-h-screen py-12 px-6 md:px-12">
+    <div class="max-w-5xl mx-auto space-y-10">
+        <!-- Header -->
+        <header class="text-center">
+            <h1 class="text-5xl md:text-6xl font-black tracking-widest text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-cyan-300 to-indigo-500 neon-glow mb-3">
+                TACTICAL OPERATIONS MANUAL
+            </h1>
+            <p class="text-slate-400 text-base md:text-lg">Star Defender: Tank Clicker Chronicles ??Version 1.2</p>
+        </header>
+
+        <!-- Main Content -->
+        <div class="glass-panel p-8 md:p-12 rounded-3xl space-y-10">
+            <!-- Section: Overview -->
+            <section class="space-y-4">
+                <h2 class="text-2xl font-bold text-blue-400 border-b border-slate-800 pb-3 flex items-center gap-2">
+                    <img src="cardbank/skills/flame_dash.png" alt="" class="w-6 h-6 object-contain" />
+                    Gameplay Overview
+                </h2>
+                <p class="text-slate-200 text-base md:text-lg leading-relaxed">
+                    Welcome to the cockpit of the ultimate Star Defender tank. Your mission is to deploy into various sectors of space and annihilate waves of alien swarms and colossal boss motherships. Click to navigate and fire, draw gestures to invoke destructive plasma skills, collect energy cores to upgrade your vehicle, and dominate the galaxy!
+                </p>
+            </section>
+
+            <!-- Section: Controls -->
+            <section class="space-y-5">
+                <h2 class="text-2xl font-bold text-cyan-400 border-b border-slate-800 pb-3 flex items-center gap-2">
+                    <img src="cardbank/skills/cute_lightning_happy_badge.png" alt="" class="w-6 h-6 object-contain" />
+                    Pilot Controls
+                </h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-base">
+                    <div class="bg-slate-900/60 p-6 rounded-2xl border border-slate-800/80 space-y-2">
+                        <h3 class="font-bold text-white text-lg flex items-center gap-2">
+                            <img src="cardbank/skills/flame_dash.png" alt="" class="w-6 h-6 object-contain" />
+                            Click & Move
+                        </h3>
+                        <p class="text-slate-300 text-sm md:text-base leading-relaxed">Click or tap anywhere on the arena to drive the tank. The turret will automatically rotate and fire a bullet towards the clicked location.</p>
+                    </div>
+                    <div class="bg-slate-900/60 p-6 rounded-2xl border border-slate-800/80 space-y-2">
+                        <h3 class="font-bold text-white text-lg flex items-center gap-2">
+                            <img src="cardbank/skills/spinning_whirl_happy_face.png" alt="" class="w-6 h-6 object-contain" />
+                            Idle Upgrades
+                        </h3>
+                        <p class="text-slate-300 text-sm md:text-base leading-relaxed">Defeated enemies drop strategic cores (??). Use them in the Gear (?游?) shop drawer to unlock auto-firing turrets, shields, and orbiting combat drones.</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Section: Gestures -->
+            <section class="space-y-5">
+                <h2 class="text-2xl font-bold text-orange-400 border-b border-slate-800 pb-3 flex items-center gap-2">
+                    <img src="cardbank/skills/cute_rocket_cartoon_sticker.png" alt="" class="w-6 h-6 object-contain" />
+                    Gesture Skill Matrix
+                </h2>
+                <p class="text-slate-300 text-sm md:text-base leading-relaxed mb-3">Perform these patterns on the screen to trigger massive battlefield abilities. Abilities use click multipliers to scale up damage.</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 text-sm">
+                    <div class="bg-slate-900/40 p-5 rounded-2xl border border-slate-800/50 flex gap-4">
+                        <div class="h-16 w-16 min-w-[4rem] rounded-xl overflow-hidden border border-orange-500/40 shadow-[0_0_10px_rgba(249,115,22,0.15)] bg-slate-950 flex items-center justify-center">
+                            <img src="cardbank/skills/flame_dash.png" alt="Flame Dash" class="h-full w-full object-cover">
+                        </div>
+                        <div class="space-y-1">
+                            <h4 class="font-black text-orange-400 text-base">Flame Dash <span class="text-xs text-slate-500 font-normal ml-1">(Straight line from tank)</span></h4>
+                            <p class="text-slate-300 text-xs md:text-sm leading-relaxed">Draw a clean straight line forward from the tank to trigger a blazing dash that burns enemies in its path.</p>
+                        </div>
+                    </div>
+                    <div class="bg-slate-900/40 p-5 rounded-2xl border border-slate-800/50 flex gap-4">
+                        <div class="h-16 w-16 min-w-[4rem] rounded-xl overflow-hidden border border-slate-400/40 shadow-[0_0_10px_rgba(255,255,255,0.15)] bg-slate-950 flex items-center justify-center">
+                            <img src="cardbank/skills/spinning_whirl_happy_face.png" alt="Spin Whirl" class="h-full w-full object-cover">
+                        </div>
+                        <div class="space-y-1">
+                            <h4 class="font-black text-slate-200 text-base">Spin Whirl <span class="text-xs text-slate-500 font-normal ml-1">(Circle around tank)</span></h4>
+                            <p class="text-slate-300 text-xs md:text-sm leading-relaxed">Draw a circle around the tank to unleash a spinning whirl that damages nearby enemies.</p>
+                        </div>
+                    </div>
+                    <div class="bg-slate-900/40 p-5 rounded-2xl border border-slate-800/50 flex gap-4">
+                        <div class="h-16 w-16 min-w-[4rem] rounded-xl overflow-hidden border border-blue-500/40 shadow-[0_0_10px_rgba(59,130,246,0.15)] bg-slate-950 flex items-center justify-center">
+                            <img src="cardbank/skills/cute_rocket_cartoon_sticker.png" alt="Rocket Burst" class="h-full w-full object-cover">
+                        </div>
+                        <div class="space-y-1">
+                            <h4 class="font-black text-blue-300 text-base">Rocket Burst <span class="text-xs text-slate-500 font-normal ml-1">(Triple tap tank)</span></h4>
+                            <p class="text-slate-300 text-xs md:text-sm leading-relaxed">Tap the tank three times quickly to launch rockets forward.</p>
+                        </div>
+                    </div>
+                    <div class="bg-slate-900/40 p-5 rounded-2xl border border-slate-800/50 flex gap-4">
+                        <div class="h-16 w-16 min-w-[4rem] rounded-xl overflow-hidden border border-cyan-500/40 shadow-[0_0_10px_rgba(34,211,238,0.15)] bg-slate-950 flex items-center justify-center">
+                            <img src="cardbank/skills/cute_lightning_happy_badge.png" alt="Lightning Badge" class="h-full w-full object-cover">
+                        </div>
+                        <div class="space-y-1">
+                            <h4 class="font-black text-cyan-300 text-base">Lightning Badge <span class="text-xs text-slate-500 font-normal ml-1">(Swipe top to bottom)</span></h4>
+                            <p class="text-slate-300 text-xs md:text-sm leading-relaxed">Swipe from the top of the screen downward to call a wide lightning blast that damages and paralyzes enemies.</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Section: Powerups -->
+            <section class="space-y-5">
+                <h2 class="text-2xl font-bold text-green-400 border-b border-slate-800 pb-3 flex items-center gap-2">
+                    <img src="cardbank/skills/cute_lightning_happy_badge.png" alt="" class="w-6 h-6 object-contain" />
+                    Battlefields Powerups
+                </h2>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 text-sm">
+                    <div class="bg-emerald-950/20 p-5 rounded-2xl border border-emerald-500/20 space-y-1">
+                        <h4 class="font-bold text-emerald-400 text-base flex items-center gap-1.5">
+                            <span class="inline-flex w-6 h-6 items-center justify-center rounded-md bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-xs font-black">HP</span>
+                            Health Box
+                        </h4>
+                        <p class="text-slate-300 text-xs md:text-sm leading-relaxed">Instantly recovers 50 HP and 50 Shield points upon contact. Indicated as a green square on your tactical radar.</p>
+                    </div>
+                    <div class="bg-amber-950/20 p-5 rounded-2xl border border-amber-500/20 space-y-1">
+                        <h4 class="font-bold text-amber-400 text-base flex items-center gap-1.5">
+                            <span class="inline-flex w-6 h-6 items-center justify-center rounded-md bg-amber-500/20 border border-amber-400/30 text-amber-300 text-xs font-black">★</span>
+                            Invincibility Star
+                        </h4>
+                        <p class="text-slate-300 text-xs md:text-sm leading-relaxed">Grants complete damage immunity for 10 seconds. Indicated as a yellow star on the radar, surrounded by a glowing gold aura.</p>
+                    </div>
+                    <div class="bg-sky-950/20 p-5 rounded-2xl border border-sky-500/20 space-y-1">
+                        <h4 class="font-bold text-sky-400 text-base flex items-center gap-1.5">
+                            <span class="inline-flex w-6 h-6 items-center justify-center rounded-md bg-sky-500/20 border border-sky-400/30 text-sky-300 text-xs font-black">F</span>
+                            Flying Zero
+                        </h4>
+                        <p class="text-slate-300 text-xs md:text-sm leading-relaxed">Propels the tank into the air for 10 seconds, evading all small/large bullets (medium/boss fire still hits). Indicated as a cyan ring on the radar.</p>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <!-- Footer -->
+        <footer class="text-center text-sm text-slate-500 flex justify-between items-center px-4">
+            <span>穢 2026 Star Defender Co. All rights reserved.</span>
+            <button onclick="window.history.back()" class="px-6 py-2.5 bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 rounded-xl transition text-base font-bold">
+                Back to Menu
+            </button>
+        </footer>
+    </div>
+</body>
+</html>
+
+
+
+

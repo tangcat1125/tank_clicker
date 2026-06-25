@@ -1,0 +1,1849 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>星際防衛 - 戰事部署區</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入數據庫 -->
+    <script src="cardbank/game_data.js"></script>
+    <style>
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            background-color: #020617; /* slate 950 */
+            overflow: hidden; touch-action: none;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+        }
+        #gameCanvas {
+            display: block; width: 100%; height: 100%;
+        }
+        /* UI 層 */
+        #uiLayer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none;
+        }
+        .pointer-events-auto { pointer-events: auto; }
+        
+        /* 商店側邊欄 */
+        #shopPanel {
+            transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            box-shadow: -10px 0 30px rgba(0, 0, 0, 0.7);
+        }
+        
+        .upgrade-btn { transition: all 0.2s; }
+        .upgrade-btn:active { transform: scale(0.95); }
+        .upgrade-btn.disabled { opacity: 0.5; cursor: not-allowed; }
+        
+        @keyframes shake {
+            0% { transform: translate(2px, 2px) rotate(0deg); }
+            10% { transform: translate(-3px, -2px) rotate(-1deg); }
+            20% { transform: translate(-5px, 0px) rotate(1deg); }
+            30% { transform: translate(0px, 3px) rotate(0deg); }
+            40% { transform: translate(3px, -1px) rotate(1deg); }
+            50% { transform: translate(-2px, 2px) rotate(-1deg); }
+            60% { transform: translate(-4px, 1px) rotate(0deg); }
+            70% { transform: translate(4px, 2px) rotate(1deg); }
+            80% { transform: translate(-1px, -2px) rotate(-1deg); }
+            90% { transform: translate(3px, 3px) rotate(0deg); }
+            100% { transform: translate(1px, -1px) rotate(-1deg); }
+        }
+        .shake-screen { animation: shake 0.3s ease-in-out; }
+        
+        /* 玻璃面板 */
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(59, 130, 246, 0.2);
+        }
+        .glow-text-cyan {
+            text-shadow: 0 0 10px rgba(34, 211, 238, 0.6);
+        }
+    </style>
+</head>
+<body class="text-white">
+
+    <!-- 遊戲畫布 -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- UI 介面層 -->
+    <div id="uiLayer" class="flex flex-col justify-between p-4">
+        
+        <!-- 頂部資訊列 (HUD) -->
+        <div id="hud" class="flex justify-between items-start w-full">
+            <!-- 左側：關卡/連擊/晶片 -->
+            <div class="glass-panel p-3.5 rounded-2xl shadow-lg pointer-events-auto flex flex-col gap-1 min-w-[180px]">
+                <div class="flex justify-between items-center">
+                    <h2 id="hudLevel" class="text-lg font-black text-blue-400">關卡: 1</h2>
+                    <a href="index.html" id="btnBackToMenu" class="text-xs bg-slate-700/50 hover:bg-slate-700 text-slate-300 px-2 py-0.5 rounded border border-slate-600 transition">
+                        ↩ 撤退
+                    </a>
+                </div>
+                <div class="text-xs text-slate-400 mt-1">連擊(CPS): <span id="hudCPS" class="text-yellow-400 font-bold text-base">0</span></div>
+                <div class="text-xs text-slate-400">攻擊倍率: <span id="hudPower" class="text-red-400 font-bold">1x</span></div>
+                <div class="text-xs text-slate-400">收集晶片: <span id="hudScrap" class="text-green-400 font-black text-sm">0 ⚙️</span></div>
+                <div class="grid grid-cols-2 gap-1.5 mt-2">
+                    <button id="btnManual" class="bg-blue-600/90 hover:bg-blue-500 text-white text-[10px] font-bold py-1 px-2 rounded transition active:scale-95 border border-blue-400">
+                        📖 手冊
+                    </button>
+                    <button id="btnShopToggle" class="bg-emerald-600/90 hover:bg-emerald-500 text-white text-[10px] font-bold py-1 px-2 rounded transition active:scale-95 border border-emerald-400">
+                        ⚙️ 整備
+                    </button>
+                </div>
+            </div>
+
+            <!-- 右側：血量與魔王進度 -->
+            <div class="glass-panel p-3.5 rounded-2xl shadow-lg text-right pointer-events-auto min-w-[180px] space-y-2">
+                <div>
+                    <div class="text-[11px] text-slate-400 flex justify-between">
+                        <span>🛡️ 護盾/血量</span>
+                        <span id="txtHP">100 / 100</span>
+                    </div>
+                    <!-- 護盾槽 (外圈) 與 血量槽 (內圈) -->
+                    <div class="w-full h-3.5 bg-slate-900 rounded-full mt-1 overflow-hidden relative border border-slate-700">
+                        <div id="hudHP" class="h-full bg-gradient-to-r from-red-600 to-green-500 transition-all duration-100" style="width: 100%;"></div>
+                        <div id="hudShield" class="absolute top-0 left-0 h-full bg-cyan-400/80 transition-all duration-100 shadow-[0_0_10px_rgba(34,211,238,0.8)]" style="width: 0%;"></div>
+                    </div>
+                </div>
+                <div>
+                    <div class="text-[11px] text-slate-400 flex justify-between">
+                        <span>👾 魔王進度</span>
+                        <span id="txtBoss">0%</span>
+                    </div>
+                    <div class="w-full h-2 bg-slate-900 rounded-full mt-1 overflow-hidden border border-slate-800">
+                        <div id="hudBossProgress" class="h-full bg-gradient-to-r from-purple-600 to-indigo-500 transition-all duration-200" style="width: 0%;"></div>
+                    </div>
+                </div>
+                <!-- 靜音控制 -->
+                <div class="flex justify-end gap-2 text-[10px] text-slate-400">
+                    <button id="btnToggleBGM" class="hover:text-white transition">🎵 BGM: 開</button>
+                    <button id="btnToggleSFX" class="hover:text-white transition">🔊 SFX: 開</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 畫面中央大型提示 (用於開局、暫停、通關、失敗) -->
+        <div id="centerMsg" class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-center hidden z-40 max-w-md w-full px-4">
+            <div class="glass-panel p-6 rounded-2xl shadow-2xl border-2 border-blue-400/50">
+                <h1 id="msgTitle" class="text-4xl md:text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 to-red-500 drop-shadow-[0_4px_6px_rgba(0,0,0,0.8)] mb-3 uppercase tracking-wider"></h1>
+                <p id="msgDesc" class="text-sm md:text-base text-slate-300 drop-shadow-md whitespace-pre-line leading-relaxed mb-5"></p>
+                <button id="msgBtn" class="pointer-events-auto bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white font-bold py-2.5 px-8 rounded-xl shadow-lg border border-blue-300 transition active:scale-95">
+                    繼續
+                </button>
+            </div>
+        </div>
+
+        <!-- 技能發動時的大字特效 -->
+        <div id="skillOverlay" class="absolute inset-0 flex items-center justify-center opacity-0 transition-opacity duration-300 pointer-events-none z-30">
+            <h2 id="skillText" class="text-5xl md:text-7xl font-black italic tracking-widest text-white drop-shadow-[0_0_20px_rgba(255,255,255,1)] transform scale-150 transition-transform duration-300">技能發動</h2>
+        </div>
+
+        <!-- 整備升級商店 (抽屜式側邊欄) -->
+        <div id="shopPanel" class="absolute top-0 right-0 h-full w-80 bg-slate-950/95 border-l border-slate-800 p-5 flex flex-col justify-between z-50 pointer-events-auto transform translate-x-full">
+            <div class="flex flex-col h-full">
+                <!-- 商店頂部 -->
+                <div class="flex justify-between items-center border-b border-slate-800 pb-3 mb-4">
+                    <h2 class="text-xl font-black text-emerald-400 flex items-center gap-2">
+                        <span>⚙️</span> 戰車改裝車間
+                    </h2>
+                    <button id="btnShopClose" class="text-slate-400 hover:text-white text-lg">✕</button>
+                </div>
+
+                <!-- 錢包 -->
+                <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-800 mb-4 flex justify-between items-center">
+                    <span class="text-xs text-slate-400">可用戰略晶片:</span>
+                    <span id="shopScrap" class="text-green-400 font-black text-lg">0 ⚙️</span>
+                </div>
+
+                <!-- 升級列表容器 -->
+                <div id="shopList" class="space-y-3 overflow-y-auto flex-1 pr-1.5 scrollbar-thin scrollbar-thumb-slate-800">
+                    <!-- 項目由 JS 動態生成 -->
+                </div>
+            </div>
+
+            <!-- 底部說明 -->
+            <div class="mt-4 pt-3 border-t border-slate-900 text-[10px] text-slate-500 text-center">
+                消滅敵軍可獲取晶片，升級後能力永久保存。
+            </div>
+        </div>
+
+        <!-- 戰車操作指令手冊 Modal -->
+        <div id="manualModal" class="hidden absolute inset-0 bg-slate-950/90 flex flex-col items-center justify-center pointer-events-auto backdrop-blur-md z-[60] p-4">
+            <div class="bg-slate-900 border border-blue-500/30 rounded-2xl max-w-lg w-full max-h-full overflow-y-auto p-6 shadow-2xl">
+                <h2 class="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-cyan-300 mb-5 text-center border-b border-slate-800 pb-3 uppercase tracking-wider">坦克戰術操作指南</h2>
+                
+                <div class="space-y-4 text-xs">
+                    <!-- 基礎 -->
+                    <div>
+                        <h3 class="text-sm font-bold text-yellow-400 flex items-center mb-1">👉 基礎控制</h3>
+                        <p class="text-slate-300 leading-relaxed pl-1">
+                            點擊螢幕任意位置，戰車將面向該方向<b>發射主砲並緩緩前進</b>。連續點擊的頻率（CPS）越高，開火威力與砲彈體積將成倍上升（最高倍率達 <b>5.0x</b>）。
+                        </p>
+                    </div>
+
+                    <!-- 手勢 -->
+                    <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-2.5">
+                        <h3 class="text-sm font-bold text-green-400 flex items-center">✨ 進階戰術手勢 <span class="text-[10px] text-slate-500 ml-2 font-normal">(請在中央坦克附近施展)</span></h3>
+                        <div class="grid grid-cols-1 gap-2">
+                            <div class="flex items-start gap-2">
+                                <span class="text-base p-1 bg-slate-900 rounded">⬆️</span>
+                                <div><strong class="text-orange-400">朝前上滑：直線火牆</strong><span class="text-slate-400"> - 沿砲口射出極具穿透力的高溫電漿。</span></div>
+                            </div>
+                            <div class="flex items-start gap-2">
+                                <span class="text-base p-1 bg-slate-900 rounded">🌀</span>
+                                <div><strong class="text-slate-200">畫圈螺旋：毀滅龍捲</strong><span class="text-slate-400"> - 製造力場黑洞將所有敵人拋起重創。</span></div>
+                            </div>
+                            <div class="flex items-start gap-2">
+                                <span class="text-base p-1 bg-slate-900 rounded">🖱️</span>
+                                <div><strong class="text-blue-300">連點三下：導向飛彈</strong><span class="text-slate-400"> - 發射多枚自動導向飛彈，精準殲敵。</span></div>
+                            </div>
+                            <div class="flex items-start gap-2">
+                                <span class="text-base p-1 bg-slate-900 rounded">⏱️</span>
+                                <div><strong class="text-cyan-400">長按1.5秒：廣域雷擊</strong><span class="text-slate-400"> - 釋放脈衝秒殺小兵並麻痺精英與Boss。</span></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 敵機 -->
+                    <div>
+                        <h3 class="text-sm font-bold text-red-400 flex items-center mb-1">👾 威脅目標情報</h3>
+                        <ul class="list-disc list-inside text-slate-400 space-y-1 pl-1">
+                            <li><strong class="text-red-400">偵察蜂 (小紅色)：</strong>血量低，移動快。</li>
+                            <li><strong class="text-orange-400">重裝車 (中橘色)：</strong>發射扇形散彈。</li>
+                            <li><strong class="text-purple-400">浮游母艦 (大紫色)：</strong>會源源不絕產下偵察蜂。</li>
+                            <li><strong class="text-yellow-400">BOSS (巨型魔王)：</strong>重裝甲、地獄彈幕。請善用落雷麻痺它！</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <button id="btnCloseManual" class="mt-6 w-full bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white font-bold py-2.5 rounded-xl border border-blue-400 transition active:scale-95 text-sm">
+                    返回戰線
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+<script>
+/**
+ * 3D Grid Tank Clicker - Gameplay Core
+ */
+
+// 讀取關卡參數
+const urlParams = new URLSearchParams(window.location.search);
+const levelId = parseInt(urlParams.get('level') || '1');
+const levelData = window.GameData.LEVELS.find(l => l.id === levelId) || window.GameData.LEVELS[0];
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const GAME_STATE = { INTRO: 0, PLAYING: 1, GAMEOVER: 2, WIN: 3 };
+
+let gameState = GAME_STATE.INTRO;
+let timeScale = 1.0; 
+let freezeFrameCount = 0; // Hit-stop (畫面凍結幀)
+
+// 靜音旗標
+let muteBGM = localStorage.getItem('tank_mute_bgm') === 'true';
+let muteSFX = localStorage.getItem('tank_mute_sfx') === 'true';
+
+// ----------------------------------------------------
+// 1. Web Audio Procedural Synth (合成音效引擎)
+// ----------------------------------------------------
+class SoundEngine {
+    constructor() {
+        this.ctx = null;
+        this.bgmInterval = null;
+        this.bgmStep = 0;
+    }
+
+    init() {
+        if (!this.ctx) {
+            this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+            this.startBGM();
+        }
+        if (this.ctx.state === 'suspended') {
+            this.ctx.resume();
+        }
+    }
+
+    playNoise(duration, lowFreq, volume) {
+        if (muteSFX) return;
+        this.init();
+        
+        const bufferSize = this.ctx.sampleRate * duration;
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        
+        for (let i = 0; i < bufferSize; i++) {
+            data[i] = Math.random() * 2 - 1;
+        }
+        
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+        
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(lowFreq, this.ctx.currentTime);
+        filter.frequency.exponentialRampToValueAtTime(10, this.ctx.currentTime + duration);
+        
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(volume, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+        
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+        
+        noise.start();
+    }
+
+    playTone(freqStart, freqEnd, duration, type, volume) {
+        if (muteSFX) return;
+        this.init();
+        
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        
+        osc.type = type;
+        osc.frequency.setValueAtTime(freqStart, this.ctx.currentTime);
+        if (freqEnd !== freqStart) {
+            osc.frequency.exponentialRampToValueAtTime(freqEnd, this.ctx.currentTime + duration);
+        }
+        
+        gain.gain.setValueAtTime(volume, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+        
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        
+        osc.start();
+        osc.stop(this.ctx.currentTime + duration);
+    }
+
+    shoot(multiplier) {
+        // CPS 越高音調越高、越脆
+        const pitch = 150 + multiplier * 60;
+        this.playTone(pitch, 50, 0.15, 'triangle', 0.15);
+    }
+
+    hit() {
+        this.playNoise(0.05, 1000, 0.08);
+    }
+
+    shieldHit() {
+        this.playTone(880, 440, 0.12, 'sine', 0.1);
+    }
+
+    explosion() {
+        this.playNoise(0.6, 200, 0.35);
+    }
+
+    lightning() {
+        this.playNoise(0.8, 800, 0.4);
+        setTimeout(() => this.playTone(80, 20, 0.4, 'sawtooth', 0.25), 50);
+    }
+
+    tornado() {
+        this.playTone(100, 400, 0.8, 'sawtooth', 0.15);
+        this.playNoise(0.8, 400, 0.1);
+    }
+
+    missile() {
+        this.playTone(200, 800, 0.3, 'sine', 0.1);
+    }
+
+    upgrade() {
+        const now = this.ctx ? this.ctx.currentTime : 0;
+        this.playTone(523.25, 659.25, 0.1, 'sine', 0.15); // C5 -> E5
+        setTimeout(() => this.playTone(659.25, 783.99, 0.15, 'sine', 0.15), 100); // E5 -> G5
+    }
+
+    bossWarning() {
+        this.playTone(120, 120, 0.4, 'sawtooth', 0.3);
+        setTimeout(() => this.playTone(100, 100, 0.4, 'sawtooth', 0.3), 500);
+    }
+
+    startBGM() {
+        if (this.bgmInterval) clearInterval(this.bgmInterval);
+        
+        // BGM 序列器 (125 BPM -> 每隔 240 毫秒播一步)
+        const tempo = 240; 
+        
+        // 循環低音符 C2, Eb2, G2, Bb2
+        const bassNotes = [65.4, 65.4, 77.8, 77.8, 98.0, 98.0, 116.5, 116.5];
+        
+        this.bgmInterval = setInterval(() => {
+            if (muteBGM || gameState === GAME_STATE.GAMEOVER || gameState === GAME_STATE.WIN) return;
+            if (!this.ctx) return;
+            
+            const step = this.bgmStep % 8;
+            this.bgmStep++;
+            
+            // 奇數步彈 Bass
+            if (step % 2 === 0) {
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(bassNotes[step], this.ctx.currentTime);
+                
+                // 低音過濾，聽起來很有科技感
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(200, this.ctx.currentTime);
+                
+                gain.gain.setValueAtTime(0.06, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.35);
+                
+                osc.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.4);
+            }
+            
+            // 第2, 6步播一個軟軍鼓 (Noise)
+            if (step === 2 || step === 6) {
+                this.playNoise(0.08, 600, 0.02);
+            }
+        }, tempo);
+    }
+}
+
+const sounds = new SoundEngine();
+
+// ----------------------------------------------------
+// 2. 玩家/遊戲實體與攝影機設定
+// ----------------------------------------------------
+const camera = { x: 0, y: 0, shakeIntensity: 0, shakeDecay: 0.9 };
+const gridSize = 60;
+
+// 從 LocalStorage 載入玩家的升級
+let totalScrap = parseInt(localStorage.getItem('tank_scrap') || '0');
+let upgradeLevels = JSON.parse(localStorage.getItem('tank_upgrades') || '{"clickDamage":0,"fireRate":0,"critMatrix":0,"shieldGenerator":0,"autoDrone":0}');
+
+const player = {
+    x: 1000, y: 1000,
+    targetX: 1000, targetY: 1000,
+    angle: -Math.PI / 2,
+    turretAngle: -Math.PI / 2,
+    recoil: 0, // 後座力位移
+    speed: 1.8,
+    width: 60, height: 80,
+    hp: 100, maxHp: 100,
+    shield: 0, maxShield: 0, shieldRegen: 0,
+    lastShieldRegenTime: 0,
+    clicks: [],
+    powerMultiplier: 1,
+    paralyzed: false,
+    autoFireTimer: 0,
+    droneAngle: 0
+};
+
+// 實體陣列
+let enemies = [];
+let projectiles = [];
+let particles = [];
+let trails = [];
+let floatingTexts = [];
+let supportDrones = [];
+
+// 敵人生成排程
+let spawnTimer = 0;
+let levelTimer = 0;
+let bossSpawned = false;
+let bossEntity = null;
+let screenFlashAlpha = 0;
+
+// 輸入偵測
+const input = {
+    isDown: false,
+    points: [],
+    tankTaps: [],
+    longPressTimer: null,
+    startX: 0, startY: 0
+};
+
+// 初始化 UI 文字
+document.getElementById('hudLevel').innerText = `關卡: ${levelId} ${'⭐'.repeat(levelData.stars)}`;
+updateUIStats();
+
+function updateUIStats() {
+    document.getElementById('hudScrap').innerText = `${totalScrap} ⚙️`;
+    document.getElementById('shopScrap').innerText = `${totalScrap} ⚙️`;
+}
+
+// ----------------------------------------------------
+// 3. 戰車數據屬性更新 (套用升級)
+// ----------------------------------------------------
+function applyUpgrades() {
+    // 點擊傷害
+    player.baseDamage = window.GameData.UPGRADES.clickDamage.getValue(upgradeLevels.clickDamage);
+    
+    // 能量護盾
+    const shieldStats = window.GameData.UPGRADES.shieldGenerator.getValue(upgradeLevels.shieldGenerator);
+    player.maxShield = shieldStats.maxShield;
+    player.shieldRegen = shieldStats.regen;
+    if (player.shield > player.maxShield) player.shield = player.maxShield;
+    
+    // 無人機初始化
+    const droneCount = window.GameData.UPGRADES.autoDrone.getValue(upgradeLevels.autoDrone);
+    supportDrones = [];
+    for(let i=0; i<droneCount; i++) {
+        supportDrones.push({
+            orbitRadius: 90,
+            angleOffset: (Math.PI * 2 / droneCount) * i,
+            lastFire: 0,
+            fireInterval: 1200
+        });
+    }
+}
+applyUpgrades();
+
+// ----------------------------------------------------
+// 4. 輸入手勢與開火邏輯
+// ----------------------------------------------------
+function getCPS() {
+    const now = performance.now();
+    player.clicks = player.clicks.filter(t => now - t < 1000);
+    return player.clicks.length;
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+    // 阻擋點擊事件穿透 UI
+    if (e.target.closest('.pointer-events-auto') || !document.getElementById('manualModal').classList.contains('hidden')) {
+        return; 
+    }
+
+    sounds.init(); // 啟動 AudioContext
+
+    if (gameState === GAME_STATE.INTRO) {
+        gameState = GAME_STATE.PLAYING;
+        document.getElementById('centerMsg').classList.add('hidden');
+        return;
+    }
+    if (gameState !== GAME_STATE.PLAYING) return;
+
+    input.isDown = true;
+    input.points = [{ x: e.clientX, y: e.clientY, time: performance.now() }];
+    input.startX = e.clientX;
+    input.startY = e.clientY;
+
+    const worldX = e.clientX + camera.x;
+    const worldY = e.clientY + camera.y;
+
+    player.targetX = worldX;
+    player.targetY = worldY;
+    player.angle = Math.atan2(worldY - player.y, worldX - player.x);
+    player.turretAngle = player.angle;
+
+    // 開火與CPS倍率
+    player.clicks.push(performance.now());
+    let cps = getCPS();
+    player.powerMultiplier = 1 + (cps * 0.15);
+    if(player.powerMultiplier > 5.0) player.powerMultiplier = 5.0;
+
+    if(!player.paralyzed) {
+        shootBullet(player.angle);
+    }
+
+    // 點擊是否靠近戰車 (中央)
+    const tankScreenX = canvas.width / 2;
+    const tankScreenY = canvas.height / 2;
+    const distToTank = Math.hypot(e.clientX - tankScreenX, e.clientY - tankScreenY);
+
+    if (distToTank < 120) {
+        input.tankTaps.push(performance.now());
+        input.tankTaps = input.tankTaps.filter(t => performance.now() - t < 800);
+        
+        // 技能：連點三下 -> 追蹤飛彈
+        if (input.tankTaps.length >= 3 && !player.paralyzed) {
+            triggerSkill('HOMING_MISSILES', '追蹤導向彈群！');
+            input.tankTaps = [];
+        }
+
+        // 技能：長按 -> 廣域落雷
+        if(!player.paralyzed) {
+            input.longPressTimer = setTimeout(() => {
+                if (input.isDown) triggerSkill('LIGHTNING', '廣域落雷脈衝！');
+            }, 1200); 
+        }
+    }
+});
+
+canvas.addEventListener('pointermove', (e) => {
+    if (!input.isDown || gameState !== GAME_STATE.PLAYING) return;
+    
+    input.points.push({ x: e.clientX, y: e.clientY, time: performance.now() });
+
+    if (Math.hypot(e.clientX - input.startX, e.clientY - input.startY) > 30) {
+        clearTimeout(input.longPressTimer);
+    }
+    
+    // 手勢尾跡粒子
+    trails.push({
+        x: e.clientX + camera.x, 
+        y: e.clientY + camera.y, 
+        life: 1.0,
+        color: `hsl(${(performance.now()/10) % 360}, 90%, 60%)`
+    });
+    
+    // 移動中微調砲管朝向
+    const worldX = e.clientX + camera.x;
+    const worldY = e.clientY + camera.y;
+    player.turretAngle = Math.atan2(worldY - player.y, worldX - player.x);
+});
+
+canvas.addEventListener('pointerup', (e) => {
+    if (!input.isDown || gameState !== GAME_STATE.PLAYING) return;
+    input.isDown = false;
+    clearTimeout(input.longPressTimer);
+
+    if (input.points.length > 5 && !player.paralyzed) {
+        analyzeGesture(input.points);
+    }
+    input.points = [];
+});
+
+function analyzeGesture(pts) {
+    const start = pts[0];
+    const end = pts[pts.length - 1];
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const distance = Math.hypot(dx, dy);
+    const duration = end.time - start.time;
+
+    const tankScreenX = canvas.width / 2;
+    const tankScreenY = canvas.height / 2;
+
+    // 技能：向上滑動 -> 直線火牆
+    if (Math.hypot(start.x - tankScreenX, start.y - tankScreenY) < 180) {
+        if (dy < -80 && Math.abs(dx) < Math.abs(dy) * 0.8 && duration < 400) {
+            triggerSkill('FIREWALL', '直線電漿火牆！');
+            return;
+        }
+    }
+
+    // 技能：螺旋畫圈 -> 龍捲風
+    let totalAngle = 0;
+    let minX=Infinity, maxX=-Infinity, minY=Infinity, maxY=-Infinity;
+    pts.forEach(p => { minX=Math.min(minX,p.x); maxX=Math.max(maxX,p.x); minY=Math.min(minY,p.y); maxY=Math.max(maxY,p.y); });
+    let cx = (minX + maxX)/2, cy = (minY + maxY)/2;
+    
+    let lastAngle = Math.atan2(pts[0].y - cy, pts[0].x - cx);
+    for(let i=1; i<pts.length; i++) {
+        let angle = Math.atan2(pts[i].y - cy, pts[i].x - cx);
+        let diff = angle - lastAngle;
+        while(diff < -Math.PI) diff += Math.PI * 2;
+        while(diff > Math.PI) diff -= Math.PI * 2;
+        totalAngle += diff;
+        lastAngle = angle;
+    }
+    
+    if (Math.abs(totalAngle) > Math.PI * 2.2 && distance < 250) {
+        triggerSkill('TORNADO', '毀滅引力風暴！');
+        return;
+    }
+}
+
+// ----------------------------------------------------
+// 5. 技能釋放特效與功能
+// ----------------------------------------------------
+function triggerSkill(skillName, text) {
+    // 檢查關卡4的冷卻加成 (冷卻時間翻倍/或技能無效化)
+    const overlay = document.getElementById('skillOverlay');
+    const txt = document.getElementById('skillText');
+    
+    txt.innerText = text;
+    overlay.style.opacity = 1;
+    txt.style.transform = 'scale(1)';
+    
+    triggerScreenShake(20);
+    screenFlashAlpha = 0.5;
+
+    setTimeout(() => {
+        overlay.style.opacity = 0;
+        txt.style.transform = 'scale(1.4)';
+    }, 800);
+
+    const baseDmg = player.baseDamage * player.powerMultiplier;
+
+    switch(skillName) {
+        case 'FIREWALL':
+            sounds.lightning();
+            for(let i=0; i<8; i++) {
+                setTimeout(() => {
+                    projectiles.push({
+                        x: player.x, y: player.y,
+                        vx: Math.cos(player.turretAngle) * 16, vy: Math.sin(player.turretAngle) * 16, 
+                        type: 'fire', radius: 45, damage: baseDmg * 1.5, pierce: true
+                    });
+                    createParticles(player.x, player.y, '#f97316', 8); // orange sparks
+                }, i * 80);
+            }
+            break;
+            
+        case 'TORNADO':
+            sounds.tornado();
+            // 建立一個持續存在在戰場中間的重力風暴實體
+            projectiles.push({
+                x: player.x + Math.cos(player.turretAngle)*150,
+                y: player.y + Math.sin(player.turretAngle)*150,
+                vx: 0, vy: 0,
+                type: 'tornado',
+                radius: 180,
+                damage: baseDmg * 0.15, // 頻繁接觸傷害
+                life: 3000, // 存活3秒
+                pierce: true
+            });
+            break;
+            
+        case 'LIGHTNING':
+            sounds.lightning();
+            enemies.forEach(e => {
+                const dist = Math.hypot(e.x - player.x, e.y - player.y);
+                if (dist < 800) { // 畫面內的敵機
+                    if (!e.isBoss && e.type === 'small') {
+                        e.hp = 0;
+                        createExplosionParticles(e.x, e.y, e.color, 15);
+                    } else {
+                        e.hp -= baseDmg * 4;
+                        e.paralyzedTime = 4000; // 麻痺 4 秒
+                        spawnFloatingText(`⚡ 麻痺!`, e.x, e.y - 20, '#22d3ee', true);
+                    }
+                    // 繪製閃電粒子鏈
+                    createLightningBeam(player.x, player.y, e.x, e.y);
+                }
+            });
+            break;
+            
+        case 'HOMING_MISSILES':
+            sounds.missile();
+            const missileCount = 6 + upgradeLevels.clickDamage;
+            for(let i=0; i<missileCount; i++) {
+                setTimeout(() => {
+                    let angleOffset = (Math.random() - 0.5) * Math.PI;
+                    projectiles.push({
+                        x: player.x, y: player.y,
+                        vx: Math.cos(player.turretAngle + angleOffset) * 6, 
+                        vy: Math.sin(player.turretAngle + angleOffset) * 6, 
+                        type: 'missile', radius: 10, damage: baseDmg * 2.5, target: null
+                    });
+                }, i * 50);
+            }
+            break;
+    }
+}
+
+function shootBullet(angle) {
+    player.recoil = 18; // 產生開火後退位移
+    sounds.shoot(player.powerMultiplier);
+    
+    // 計算暴擊
+    const critInfo = window.GameData.UPGRADES.critMatrix.getValue(upgradeLevels.critMatrix);
+    const isCrit = Math.random() < critInfo.chance;
+    const finalDamage = player.baseDamage * player.powerMultiplier * (isCrit ? critInfo.mult : 1.0);
+    
+    let spread = (Math.random() - 0.5) * 0.12;
+    let finalAngle = angle + spread;
+    let bulletRadius = 6 + (player.powerMultiplier * 2.5);
+
+    projectiles.push({
+        x: player.x + Math.cos(angle) * 35,
+        y: player.y + Math.sin(angle) * 35,
+        vx: Math.cos(finalAngle) * 14,
+        vy: Math.sin(finalAngle) * 14,
+        type: 'player',
+        radius: bulletRadius,
+        damage: finalDamage,
+        isCrit: isCrit,
+        pierce: false
+    });
+
+    // 砲口噴火粒子
+    createParticles(player.x + Math.cos(angle)*40, player.y + Math.sin(angle)*40, '#fbbf24', 6);
+}
+
+// ----------------------------------------------------
+// 6. 敵機生成與行為
+// ----------------------------------------------------
+function spawnEnemy(type) {
+    const spawnRadius = Math.max(canvas.width, canvas.height) * 0.75;
+    const spawnAngle = Math.random() * Math.PI * 2;
+    
+    const config = window.GameData.ENEMIES[type];
+    
+    let enemy = {
+        x: player.x + Math.cos(spawnAngle) * spawnRadius,
+        y: player.y + Math.sin(spawnAngle) * spawnRadius,
+        type: type,
+        hp: config.hp * (1 + (levelId - 1) * 0.4),
+        maxHp: config.hp * (1 + (levelId - 1) * 0.4),
+        radius: config.radius,
+        speed: config.speed,
+        color: config.color,
+        score: config.score,
+        lastAttack: performance.now() + Math.random() * 1000, // 隨機延遲初次開火
+        paralyzedTime: 0,
+        lift: 0,
+        flashTimer: 0 // 受傷閃爍
+    };
+
+    if (type === 'boss') {
+        enemy.hp = enemy.maxHp = levelData.bossHp;
+        enemy.radius = 80;
+        enemy.speed = 0.35;
+        enemy.color = '#dc2626';
+        enemy.isBoss = true;
+        bossEntity = enemy;
+    }
+    
+    enemies.push(enemy);
+}
+
+// ----------------------------------------------------
+// 7. 粒子與漂浮文字輔助
+// ----------------------------------------------------
+function createParticles(x, y, color, count) {
+    for(let i=0; i<count; i++) {
+        particles.push({
+            x: x, y: y,
+            vx: (Math.random() - 0.5) * 6,
+            vy: (Math.random() - 0.5) * 6,
+            size: Math.random() * 4 + 2,
+            color: color,
+            alpha: 1.0,
+            decay: Math.random() * 0.03 + 0.02
+        });
+    }
+}
+
+function createExplosionParticles(x, y, color, count) {
+    // 碎裂噴射
+    for(let i=0; i<count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = Math.random() * 8 + 3;
+        particles.push({
+            x: x, y: y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            size: Math.random() * 5 + 3,
+            color: color,
+            alpha: 1.0,
+            decay: Math.random() * 0.02 + 0.01
+        });
+    }
+    // 圓形震波
+    particles.push({
+        x: x, y: y,
+        vx: 0, vy: 0,
+        size: 5,
+        maxSize: 60,
+        color: 'rgba(255, 255, 255, 0.4)',
+        type: 'shockwave',
+        alpha: 0.8,
+        decay: 0.04
+    });
+}
+
+function createLightningBeam(x1, y1, x2, y2) {
+    const steps = 6;
+    let curX = x1;
+    let curY = y1;
+    for(let i=1; i<=steps; i++) {
+        let t = i / steps;
+        let targetX = x1 + (x2 - x1) * t;
+        let targetY = y1 + (y2 - y1) * t;
+        if (i < steps) {
+            targetX += (Math.random() - 0.5) * 40;
+            targetY += (Math.random() - 0.5) * 40;
+        }
+        particles.push({
+            x1: curX, y1: curY,
+            x2: targetX, y2: targetY,
+            color: '#22d3ee',
+            type: 'lightning_line',
+            alpha: 1.0,
+            decay: 0.1
+        });
+        curX = targetX;
+        curY = targetY;
+    }
+}
+
+function spawnFloatingText(text, x, y, color, isCrit = false) {
+    floatingTexts.push({
+        text: text,
+        x: x,
+        y: y,
+        vx: (Math.random() - 0.5) * 2,
+        vy: -Math.random() * 2 - 2,
+        alpha: 1.0,
+        color: color,
+        isCrit: isCrit,
+        scale: isCrit ? 1.5 : 1.0
+    });
+}
+
+function triggerScreenShake(intensity) {
+    camera.shakeIntensity = Math.min(intensity, 30);
+}
+
+// ----------------------------------------------------
+// 8. 狀態更新主循環
+// ----------------------------------------------------
+let lastTime = 0;
+
+function update(dt) {
+    if (gameState !== GAME_STATE.PLAYING) return;
+    
+    // Hit-stop 畫面凍結處理
+    if (freezeFrameCount > 0) {
+        freezeFrameCount--;
+        return;
+    }
+
+    const adjustedDt = dt * timeScale;
+    const now = performance.now();
+
+    levelTimer += adjustedDt;
+
+    // 1. 玩家平滑移動
+    let distToTarget = Math.hypot(player.targetX - player.x, player.targetY - player.y);
+    if (distToTarget > 8 && !player.paralyzed) {
+        player.x += Math.cos(player.angle) * player.speed;
+        player.y += Math.sin(player.angle) * player.speed;
+        
+        // 移動時排放履帶火星/煙霧
+        if (Math.random() < 0.25) {
+            createParticles(player.x - Math.cos(player.angle)*30, player.y - Math.sin(player.angle)*30, '#475569', 1);
+        }
+    }
+    
+    // 漸次縮小後座力
+    if (player.recoil > 0) player.recoil *= 0.85;
+
+    // 2. 玩家自動開火 (裝填系統升級)
+    const autoFireInterval = window.GameData.UPGRADES.fireRate.getValue(upgradeLevels.fireRate);
+    if (autoFireInterval > 0 && !player.paralyzed) {
+        player.autoFireTimer += adjustedDt;
+        if (player.autoFireTimer >= autoFireInterval) {
+            player.autoFireTimer = 0;
+            // 自動朝著最近的敵人發射，如果沒有，朝車頭方向
+            let targetAngle = player.angle;
+            if (enemies.length > 0) {
+                let closest = enemies.reduce((min, curr) => {
+                    let d = Math.hypot(curr.x - player.x, curr.y - player.y);
+                    return d < min.dist ? { enemy: curr, dist: d } : min;
+                }, { enemy: null, dist: Infinity });
+                if (closest.enemy) {
+                    targetAngle = Math.atan2(closest.enemy.y - player.y, closest.enemy.x - player.x);
+                    player.turretAngle = targetAngle;
+                }
+            }
+            shootBullet(targetAngle);
+        }
+    }
+
+    // 3. 能量護盾自動回復
+    if (player.maxShield > 0 && player.shield < player.maxShield) {
+        if (now - player.lastShieldRegenTime > 1000) {
+            player.shield = Math.min(player.maxShield, player.shield + player.shieldRegen);
+            player.lastShieldRegenTime = now;
+        }
+    }
+
+    // 4. 無人機軌道旋轉與自動發射
+    if (supportDrones.length > 0) {
+        player.droneAngle += 0.02 * timeScale;
+        supportDrones.forEach(drone => {
+            const droneX = player.x + Math.cos(player.droneAngle + drone.angleOffset) * drone.orbitRadius;
+            const droneY = player.y + Math.sin(player.droneAngle + drone.angleOffset) * drone.orbitRadius;
+            
+            // 尋找最近的敵人開火
+            if (now - drone.lastFire > drone.fireInterval) {
+                let closestEnemy = null;
+                let minDist = 400; // 最大尋敵範圍
+                enemies.forEach(e => {
+                    const d = Math.hypot(e.x - droneX, e.y - droneY);
+                    if (d < minDist) {
+                        minDist = d;
+                        closestEnemy = e;
+                    }
+                });
+                
+                if (closestEnemy) {
+                    drone.lastFire = now;
+                    // 發射雷射子彈
+                    const laserAngle = Math.atan2(closestEnemy.y - droneY, closestEnemy.x - droneX);
+                    projectiles.push({
+                        x: droneX, y: droneY,
+                        vx: Math.cos(laserAngle) * 16, vy: Math.sin(laserAngle) * 16,
+                        type: 'drone_laser', radius: 4, damage: player.baseDamage * 0.6,
+                        pierce: false
+                    });
+                    // 雷射音效
+                    sounds.playTone(600, 300, 0.08, 'sine', 0.03);
+                }
+            }
+        });
+    }
+
+    // 5. 鎖定相機到玩家中央 + 震動衰減
+    camera.x = player.x - canvas.width / 2;
+    camera.y = player.y - canvas.height / 2;
+    if (camera.shakeIntensity > 0.1) {
+        camera.x += (Math.random() - 0.5) * camera.shakeIntensity;
+        camera.y += (Math.random() - 0.5) * camera.shakeIntensity;
+        camera.shakeIntensity *= camera.shakeDecay;
+    }
+
+    // 6. UI 即時更新
+    document.getElementById('hudCPS').innerText = getCPS();
+    document.getElementById('hudPower').innerText = player.powerMultiplier.toFixed(1) + 'x';
+    
+    // HP / Shield 條更新
+    const hpPct = Math.max(0, (player.hp / player.maxHp) * 100);
+    const shieldPct = player.maxShield > 0 ? Math.max(0, (player.shield / player.maxShield) * 100) : 0;
+    document.getElementById('hudHP').style.width = hpPct + '%';
+    document.getElementById('hudShield').style.width = shieldPct + '%';
+    document.getElementById('txtHP').innerText = `盾: ${player.shield} | 血: ${player.hp}/${player.maxHp}`;
+
+    // 7. 關卡生怪排程 (魔王未生出前)
+    if (!bossSpawned) {
+        spawnTimer += adjustedDt;
+        const rate = Math.max(800, 2000 - (levelId * 200)); // 難度加成
+        if (spawnTimer >= rate) {
+            spawnTimer = 0;
+            const r = Math.random();
+            if (r < 0.6) spawnEnemy('small');
+            else if (r < 0.88) spawnEnemy('medium');
+            else spawnEnemy('large');
+        }
+    }
+
+    // 15 秒後 Boss 登場
+    if (levelTimer > 15000 && !bossSpawned) {
+        bossSpawned = true;
+        spawnEnemy('boss');
+        sounds.bossWarning();
+        screenFlashAlpha = 0.8;
+        triggerScreenShake(20);
+        
+        showMessage(`⚠️ 警告`, `威脅等級：極高！魔王【${levelData.bossName}】降臨！\n請迅速部署戰車並善用手勢將其擊破！`, 2800);
+    }
+
+    // 8. 漂浮文字更新
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        let t = floatingTexts[i];
+        t.x += t.vx; t.y += t.vy;
+        t.alpha -= 0.02;
+        if (t.alpha <= 0) floatingTexts.splice(i, 1);
+    }
+
+    // 9. 閃光特效更新
+    if (screenFlashAlpha > 0.01) {
+        screenFlashAlpha -= 0.03 * timeScale;
+    } else {
+        screenFlashAlpha = 0;
+    }
+
+    // 10. 粒子更新
+    for (let i = particles.length - 1; i >= 0; i--) {
+        let p = particles[i];
+        if (p.type === 'shockwave') {
+            p.size += 3 * timeScale;
+            p.alpha -= p.decay * timeScale;
+            if (p.alpha <= 0 || p.size >= p.maxSize) particles.splice(i, 1);
+        } else if (p.type === 'lightning_line' || p.type === 'lightning_blast') {
+            p.alpha -= p.decay * timeScale;
+            if (p.alpha <= 0) particles.splice(i, 1);
+        } else {
+            p.x += p.vx * timeScale;
+            p.y += p.vy * timeScale;
+            p.alpha -= p.decay * timeScale;
+            if (p.alpha <= 0) particles.splice(i, 1);
+        }
+    }
+
+    // 11. 手勢軌跡更新
+    for(let i = trails.length - 1; i >= 0; i--) {
+        trails[i].life -= 0.04 * timeScale;
+        if(trails[i].life <= 0) trails.splice(i, 1);
+    }
+
+    // 12. 子彈物理更新
+    for (let i = projectiles.length - 1; i >= 0; i--) {
+        let proj = projectiles[i];
+        
+        // 飛彈追蹤邏輯
+        if (proj.type === 'missile' && enemies.length > 0) {
+            if (!proj.target || proj.target.hp <= 0) {
+                proj.target = enemies.reduce((closest, curr) => {
+                    let d = Math.hypot(curr.x - proj.x, curr.y - proj.y);
+                    return d < closest.dist ? { enemy: curr, dist: d } : closest;
+                }, { enemy: null, dist: Infinity }).enemy;
+            }
+            if (proj.target) {
+                let angleToTgt = Math.atan2(proj.target.y - proj.y, proj.target.x - proj.x);
+                proj.vx += Math.cos(angleToTgt) * 1.5;
+                proj.vy += Math.sin(angleToTgt) * 1.5;
+                let speed = Math.hypot(proj.vx, proj.vy);
+                if (speed > 16) { proj.vx = (proj.vx/speed)*16; proj.vy = (proj.vy/speed)*16; }
+            }
+        }
+
+        // 引力風暴 (引力吸引)
+        if (proj.type === 'tornado') {
+            proj.life -= adjustedDt;
+            if (proj.life <= 0) {
+                projectiles.splice(i, 1);
+                continue;
+            }
+            
+            // 每幀將敵人吸向風暴中心
+            enemies.forEach(e => {
+                const dist = Math.hypot(proj.x - e.x, proj.y - e.y);
+                if (dist < proj.radius) {
+                    const angle = Math.atan2(proj.y - e.y, proj.x - e.x);
+                    e.x += Math.cos(angle) * 3.5 * timeScale;
+                    e.y += Math.sin(angle) * 3.5 * timeScale;
+                    // 風暴傷害
+                    e.hp -= proj.damage;
+                    e.lift = 1.0;
+                    if (Math.random() < 0.1) {
+                        e.flashTimer = 2;
+                        createParticles(e.x, e.y, '#ffffff', 2);
+                    }
+                }
+            });
+            continue; 
+        }
+
+        proj.x += proj.vx * timeScale;
+        proj.y += proj.vy * timeScale;
+        
+        // 超過邊界太遠就移除
+        if (Math.hypot(player.x - proj.x, player.y - proj.y) > 1800) {
+            projectiles.splice(i, 1);
+            continue;
+        }
+
+        // 玩家/友軍子彈碰撞
+        if (proj.type === 'player' || proj.type === 'fire' || proj.type === 'missile' || proj.type === 'drone_laser') {
+            let hit = false;
+            for (let j = enemies.length - 1; j >= 0; j--) {
+                let enemy = enemies[j];
+                let dist = Math.hypot(enemy.x - proj.x, enemy.y - proj.y);
+                
+                if (dist < enemy.radius + proj.radius) {
+                    enemy.hp -= proj.damage;
+                    enemy.flashTimer = 3; // 發紅閃爍
+                    
+                    // 浮動傷害數字
+                    const displayDmg = Math.round(proj.damage);
+                    const textColor = proj.isCrit ? '#fde047' : '#ffffff';
+                    spawnFloatingText(proj.isCrit ? `🔥 ${displayDmg}!` : `${displayDmg}`, proj.x, proj.y - 10, textColor, proj.isCrit);
+                    
+                    sounds.hit();
+                    createParticles(proj.x, proj.y, '#fbbf24', 3);
+                    
+                    hit = true;
+
+                    if (enemy.hp <= 0) {
+                        // 擊殺得分與晶片獲取
+                        const scrapDrop = Math.floor(enemy.score * (1 + Math.random() * 0.5));
+                        totalScrap += scrapDrop;
+                        localStorage.setItem('tank_scrap', totalScrap);
+                        updateUIStats();
+                        
+                        spawnFloatingText(`+${scrapDrop} ⚙️`, enemy.x, enemy.y - 20, '#10b981', true);
+                        createExplosionParticles(enemy.x, enemy.y, enemy.color, 15);
+                        
+                        // Hit-stop 特效：大怪或Boss擊殺時凍結畫面
+                        if (enemy.isBoss) {
+                            freezeFrameCount = 20; // 凍結 20 幀
+                            triggerScreenShake(30);
+                            checkWinCondition();
+                        } else if (enemy.type === 'large') {
+                            freezeFrameCount = 3;
+                            triggerScreenShake(10);
+                        }
+                        
+                        enemies.splice(j, 1);
+                    }
+                    break;
+                }
+            }
+            if (hit && !proj.pierce) projectiles.splice(i, 1);
+            
+        } else if (proj.type === 'enemy') {
+            // 敵方子彈碰撞玩家
+            let dist = Math.hypot(player.x - proj.x, player.y - proj.y);
+            if (dist < 28 + proj.radius) {
+                // 如果有能量護盾，先扣護盾
+                if (player.shield > 0) {
+                    player.shield = Math.max(0, player.shield - proj.damage);
+                    sounds.shieldHit();
+                    // 護盾火花
+                    createParticles(proj.x, proj.y, '#22d3ee', 8);
+                } else {
+                    player.hp = Math.max(0, player.hp - proj.damage);
+                    sounds.hit();
+                    createParticles(proj.x, proj.y, '#ef4444', 8);
+                    triggerScreenShake(12);
+                }
+                
+                projectiles.splice(i, 1);
+                
+                if (player.hp <= 0) {
+                    gameOver();
+                }
+            }
+        }
+    }
+
+    // 13. 敵人 AI 行為與開火
+    for (let i = enemies.length - 1; i >= 0; i--) {
+        let e = enemies[i];
+        
+        // 龍捲風升起狀態
+        if (e.lift > 0) {
+            e.lift -= dt * 0.002;
+            if(e.lift < 0) e.lift = 0;
+        }
+
+        // 麻痺狀態
+        if (e.paralyzedTime > 0) {
+            e.paralyzedTime -= adjustedDt;
+            continue;
+        }
+
+        let angleToPlayer = Math.atan2(player.y - e.y, player.x - e.x);
+        let distToPlayer = Math.hypot(player.x - e.x, player.y - e.y);
+
+        // 移動逼近
+        if (distToPlayer > 80 || !e.isBoss) {
+            if (e.isBoss && distToPlayer < 280) {
+                // Boss 保持一定距離繞圈
+                e.x += Math.cos(angleToPlayer + Math.PI/2) * e.speed * timeScale;
+                e.y += Math.sin(angleToPlayer + Math.PI/2) * e.speed * timeScale;
+            } else {
+                e.x += Math.cos(angleToPlayer) * e.speed * timeScale;
+                e.y += Math.sin(angleToPlayer) * e.speed * timeScale;
+            }
+        }
+
+        // 敵機攻擊發射
+        const config = window.GameData.ENEMIES[e.type === 'boss' ? 'boss' : e.type];
+        if (now - e.lastAttack > config.shootInterval) {
+            e.lastAttack = now;
+            
+            if (e.type === 'small') {
+                projectiles.push({ 
+                    x: e.x, y: e.y, 
+                    vx: Math.cos(angleToPlayer) * config.bulletSpeed, 
+                    vy: Math.sin(angleToPlayer) * config.bulletSpeed, 
+                    type: 'enemy', radius: config.bulletRadius, damage: config.bulletDamage 
+                });
+            } else if (e.type === 'medium') {
+                // 3發扇形彈
+                for(let k=-1; k<=1; k++) {
+                    let spread = angleToPlayer + (k * 0.28);
+                    projectiles.push({ 
+                        x: e.x, y: e.y, 
+                        vx: Math.cos(spread) * config.bulletSpeed, 
+                        vy: Math.sin(spread) * config.bulletSpeed, 
+                        type: 'enemy', radius: config.bulletRadius, damage: config.bulletDamage 
+                    });
+                }
+            } else if (e.type === 'large') {
+                // 浮遊母艦召喚小兵 (偵察蜂)
+                if (enemies.length < 15) { // 限制總怪數避免卡頓
+                    let spawnEnemyType = 'small';
+                    let configS = window.GameData.ENEMIES.small;
+                    enemies.push({
+                        x: e.x + (Math.random()-0.5)*80,
+                        y: e.y + (Math.random()-0.5)*80,
+                        type: spawnEnemyType,
+                        hp: configS.hp,
+                        maxHp: configS.hp,
+                        radius: configS.radius,
+                        speed: configS.speed,
+                        color: configS.color,
+                        score: configS.score,
+                        lastAttack: now,
+                        paralyzedTime: 0,
+                        lift: 0,
+                        flashTimer: 0
+                    });
+                    spawnFloatingText("⚠️ 部署小型機", e.x, e.y - 15, '#a855f7');
+                }
+            } else if (e.isBoss) {
+                // 魔王特殊彈幕行為
+                if (levelId === 1) {
+                    // 9向散射
+                    for(let k=-4; k<=4; k++) {
+                        let spread = angleToPlayer + (k * 0.22);
+                        projectiles.push({ x: e.x, y: e.y, vx: Math.cos(spread)*5.5, vy: Math.sin(spread)*5.5, type: 'enemy', radius: 11, damage: 10 });
+                    }
+                } else if (levelId === 2) {
+                    // 密集彈幕
+                    for(let k=-1; k<=1; k++) {
+                        let spread = angleToPlayer + (k * 0.08);
+                        projectiles.push({ x: e.x, y: e.y, vx: Math.cos(spread)*8, vy: Math.sin(spread)*8, type: 'enemy', radius: 9, damage: 12 });
+                    }
+                } else if (levelId === 3) {
+                    // 環形彈幕
+                    for(let k=0; k<12; k++) {
+                        let angle = (Math.PI * 2 / 12) * k;
+                        projectiles.push({ x: e.x, y: e.y, vx: Math.cos(angle)*5, vy: Math.sin(angle)*5, type: 'enemy', radius: 10, damage: 15 });
+                    }
+                } else if (levelId === 4) {
+                    // 毒液散射與追蹤
+                    for(let k=-2; k<=2; k++) {
+                        let spread = angleToPlayer + (k * 0.35);
+                        projectiles.push({ x: e.x, y: e.y, vx: Math.cos(spread)*6, vy: Math.sin(spread)*6, type: 'enemy', radius: 12, damage: 18 });
+                    }
+                } else if (levelId === 5) {
+                    // 究極彈幕：環形 + 交叉
+                    for(let k=0; k<16; k++) {
+                        let angle = (Math.PI * 2 / 16) * k + (now / 500); // 旋轉彈幕
+                        projectiles.push({ x: e.x, y: e.y, vx: Math.cos(angle)*6.5, vy: Math.sin(angle)*6.5, type: 'enemy', radius: 10, damage: 20 });
+                    }
+                }
+            }
+        }
+
+        // 撞擊傷害
+        if (distToPlayer < e.radius + 30) {
+            if (player.shield > 0) {
+                player.shield = Math.max(0, player.shield - (e.isBoss ? 4 : 1));
+            } else {
+                player.hp = Math.max(0, player.hp - (e.isBoss ? 4 : 1));
+            }
+            createParticles(player.x, player.y, '#ef4444', 1);
+            if (player.hp <= 0) gameOver();
+        }
+    }
+}
+
+// ----------------------------------------------------
+// 9. 畫面繪製渲染
+// ----------------------------------------------------
+function draw() {
+    // 清除畫布
+    ctx.fillStyle = '#020617';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.save();
+    // 攝影機反向平移模擬世界空間
+    ctx.translate(-camera.x, -camera.y);
+
+    // 1. 畫網格 (帶有霓虹感)
+    ctx.strokeStyle = 'rgba(59, 130, 246, 0.08)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    let startX = Math.floor(camera.x / gridSize) * gridSize;
+    let endX = startX + canvas.width + gridSize;
+    let startY = Math.floor(camera.y / gridSize) * gridSize;
+    let endY = startY + canvas.height + gridSize;
+
+    for (let x = startX; x <= endX; x += gridSize) {
+        ctx.moveTo(x, startY); ctx.lineTo(x, endY);
+    }
+    for (let y = startY; y <= endY; y += gridSize) {
+        ctx.moveTo(startX, y); ctx.lineTo(endX, y);
+    }
+    ctx.stroke();
+
+    // 2. 畫手勢畫布軌跡
+    if (trails.length > 1) {
+        ctx.save();
+        ctx.shadowColor = 'rgba(34, 211, 238, 0.8)';
+        ctx.shadowBlur = 12;
+        ctx.lineWidth = 5;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for(let i=1; i<trails.length; i++) {
+            ctx.strokeStyle = trails[i].color;
+            ctx.globalAlpha = trails[i].life;
+            ctx.beginPath();
+            ctx.moveTo(trails[i-1].x, trails[i-1].y);
+            ctx.lineTo(trails[i].x, trails[i].y);
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+
+    // 3. 畫引力風暴 / 龍捲風視覺半徑
+    projectiles.forEach(p => {
+        if (p.type === 'tornado') {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+            ctx.fillStyle = 'rgba(59, 130, 246, 0.03)';
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.radius, 0, Math.PI*2);
+            ctx.fill(); ctx.stroke();
+            
+            // 繪製風暴旋渦線圈
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.3)';
+            ctx.lineWidth = 2;
+            const rings = 4;
+            const angleSpeed = performance.now() / 150;
+            for(let r=1; r<=rings; r++) {
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius * (r / rings), angleSpeed * r, angleSpeed * r + Math.PI * 1.5);
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+    });
+
+    // 4. 畫敵機
+    enemies.forEach(e => {
+        let drawRadius = e.radius * (1 + e.lift * 0.4);
+        
+        ctx.save();
+        // 影子
+        ctx.shadowColor = 'rgba(0,0,0,0.6)';
+        ctx.shadowBlur = 10;
+        ctx.shadowOffsetY = 10 + (e.lift * 20);
+        
+        // 處理受傷閃爍與麻痺色調
+        let baseColor = e.color;
+        if (e.flashTimer > 0) {
+            baseColor = '#ffffff';
+            e.flashTimer--;
+        } else if (e.paralyzedTime > 0) {
+            baseColor = '#22d3ee'; // 青色
+        }
+        
+        let grad = ctx.createRadialGradient(e.x - drawRadius*0.3, e.y - drawRadius*0.3, drawRadius*0.1, e.x, e.y, drawRadius);
+        grad.addColorStop(0, '#ffffff');
+        grad.addColorStop(0.3, baseColor);
+        grad.addColorStop(1, '#090d16');
+        
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, drawRadius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // 繪製血量外框條
+        if (e.hp < e.maxHp) {
+            ctx.fillStyle = 'rgba(0,0,0,0.5)';
+            ctx.fillRect(e.x - drawRadius, e.y - drawRadius - 12, drawRadius*2, 5);
+            ctx.fillStyle = '#ef4444';
+            ctx.fillRect(e.x - drawRadius, e.y - drawRadius - 12, (e.hp/e.maxHp) * (drawRadius*2), 5);
+        }
+
+        // Boss 特有裝飾
+        if (e.isBoss) {
+            ctx.save();
+            ctx.shadowColor = '#dc2626';
+            ctx.shadowBlur = 15;
+            ctx.strokeStyle = '#dc2626';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(e.x, e.y, drawRadius + 12, 0, Math.PI * 2);
+            ctx.stroke();
+            
+            // 寫上 Boss 文字
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'black 14px Segoe UI';
+            ctx.textAlign = 'center';
+            ctx.fillText(`${levelData.bossName}`, e.x, e.y - drawRadius - 20);
+            ctx.restore();
+            
+            // 更新 Boss HP 條百分比
+            const bossHpPct = Math.max(0, (e.hp / e.maxHp) * 100);
+            document.getElementById('hudBossProgress').style.width = bossHpPct + '%';
+            document.getElementById('txtBoss').innerText = Math.round(bossHpPct) + '%';
+        }
+    });
+
+    // 5. 支援無人機繪製
+    if (supportDrones.length > 0) {
+        supportDrones.forEach(drone => {
+            const droneX = player.x + Math.cos(player.droneAngle + drone.angleOffset) * drone.orbitRadius;
+            const droneY = player.y + Math.sin(player.droneAngle + drone.angleOffset) * drone.orbitRadius;
+            
+            ctx.save();
+            ctx.shadowColor = '#22d3ee';
+            ctx.shadowBlur = 10;
+            
+            // 無人機發光體
+            let grad = ctx.createRadialGradient(droneX, droneY, 2, droneX, droneY, 12);
+            grad.addColorStop(0, '#ffffff');
+            grad.addColorStop(0.4, '#22d3ee');
+            grad.addColorStop(1, 'rgba(0,0,0,0)');
+            
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(droneX, droneY, 12, 0, Math.PI*2);
+            ctx.fill();
+            ctx.restore();
+        });
+    }
+
+    // 6. 玩家戰車 (含 Recoil 砲管位移與能量護盾)
+    drawPlayer();
+
+    // 7. 畫子彈
+    projectiles.forEach(p => {
+        if (p.type === 'tornado') return; // 引力風暴已在前面繪製
+        
+        ctx.save();
+        let color = '#fbbf24'; // player
+        if (p.type === 'fire') color = '#f97316';
+        else if (p.type === 'missile') color = '#a855f7';
+        else if (p.type === 'drone_laser') color = '#22d3ee';
+        else if (p.type === 'enemy') color = '#f43f5e';
+        
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 10;
+        ctx.fillStyle = color;
+        
+        ctx.beginPath();
+        if (p.type === 'missile' || p.type === 'fire' || p.type === 'drone_laser') {
+            // 繪製拉長橢圓表示方向
+            ctx.ellipse(p.x, p.y, p.radius*1.4, p.radius*0.6, Math.atan2(p.vy, p.vx), 0, Math.PI*2);
+        } else {
+            ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        }
+        ctx.fill();
+        ctx.restore();
+    });
+
+    // 8. 畫粒子
+    particles.forEach(p => {
+        ctx.save();
+        if (p.type === 'shockwave') {
+            ctx.strokeStyle = p.color;
+            ctx.globalAlpha = Math.max(0, p.alpha);
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI*2);
+            ctx.stroke();
+        } else if (p.type === 'lightning_line') {
+            ctx.strokeStyle = p.color;
+            ctx.globalAlpha = Math.max(0, p.alpha);
+            ctx.lineWidth = 3;
+            ctx.shadowColor = '#22d3ee';
+            ctx.shadowBlur = 10;
+            ctx.beginPath();
+            ctx.moveTo(p.x1, p.y1);
+            ctx.lineTo(p.x2, p.y2);
+            ctx.stroke();
+        } else {
+            ctx.fillStyle = p.color;
+            ctx.globalAlpha = Math.max(0, p.alpha);
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI*2);
+            ctx.fill();
+        }
+        ctx.restore();
+    });
+
+    // 9. 畫浮動文字
+    floatingTexts.forEach(t => {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, t.alpha);
+        ctx.fillStyle = t.color;
+        ctx.font = t.isCrit ? 'black 22px Segoe UI' : 'bold 16px Segoe UI';
+        ctx.textAlign = 'center';
+        if (t.isCrit) {
+            ctx.shadowColor = 'rgba(0,0,0,0.8)';
+            ctx.shadowBlur = 4;
+        }
+        ctx.fillText(t.text, t.x, t.y);
+        ctx.restore();
+    });
+
+    ctx.restore(); // 恢復攝影機位移
+
+    // 10. 畫全屏闪光特效 (白光疊加)
+    if (screenFlashAlpha > 0) {
+        ctx.fillStyle = `rgba(255, 255, 255, ${screenFlashAlpha})`;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+}
+
+function drawPlayer() {
+    let px = player.x;
+    let py = player.y;
+    let w = player.width;
+    let h = player.height;
+
+    ctx.save();
+    ctx.translate(px, py);
+    
+    // 戰車底盤與車身旋轉
+    ctx.save();
+    ctx.rotate(player.angle + Math.PI / 2);
+
+    // 履帶
+    ctx.fillStyle = '#1e293b'; 
+    ctx.fillRect(-w/2 - 10, -h/2 + 5, 12, h - 10);
+    ctx.fillRect(w/2 - 2, -h/2 + 5, 12, h - 10);
+    
+    // 底盤
+    let bodyGrad = ctx.createLinearGradient(-w/2, -h/2, w/2, h/2);
+    bodyGrad.addColorStop(0, '#10b981'); // emerald 500
+    bodyGrad.addColorStop(1, '#047857'); // emerald 700
+    ctx.fillStyle = bodyGrad;
+    ctx.beginPath();
+    ctx.roundRect(-w/2, -h/2, w, h, 12); 
+    ctx.fill();
+    ctx.restore();
+
+    // 砲塔與砲管旋轉 (各自獨立朝向目標)
+    ctx.save();
+    ctx.rotate(player.turretAngle + Math.PI / 2);
+
+    // 砲管 (加上後座力 recoil)
+    ctx.fillStyle = '#64748b'; // slate 500
+    ctx.fillRect(-6, -55 + player.recoil, 12, 55 - player.recoil);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(-9, -60 + player.recoil, 18, 12); 
+
+    // 砲塔圓盤
+    let turretGrad = ctx.createRadialGradient(-5, -5, 5, 0, 0, 26);
+    turretGrad.addColorStop(0, '#34d399');
+    turretGrad.addColorStop(1, '#064e3b');
+    ctx.fillStyle = turretGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, 26, 0, Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.restore();
+
+    // 畫能量護盾半透明圓球 (當護盾值大於0)
+    if (player.maxShield > 0 && player.shield > 0) {
+        ctx.save();
+        ctx.strokeStyle = `rgba(34, 211, 238, ${0.3 + (player.shield/player.maxShield)*0.4})`;
+        ctx.lineWidth = 3;
+        ctx.shadowColor = '#22d3ee';
+        ctx.shadowBlur = 15;
+        // 脈衝波狀
+        const pulse = 85 + Math.sin(performance.now() / 150) * 3;
+        ctx.fillStyle = 'rgba(34, 211, 238, 0.04)';
+        ctx.beginPath();
+        ctx.arc(px, py, pulse, 0, Math.PI*2);
+        ctx.fill(); ctx.stroke();
+        ctx.restore();
+    }
+}
+
+// ----------------------------------------------------
+// 10. 遊戲進度控制與生命週期
+// ----------------------------------------------------
+function gameLoop(time) {
+    let dt = time - lastTime;
+    lastTime = time;
+    
+    // 防止視窗切換導致 dt 暴增
+    if (dt > 100) dt = 16.67;
+
+    update(dt);
+    draw();
+    requestAnimationFrame(gameLoop);
+}
+
+function initGame() {
+    gameState = GAME_STATE.INTRO;
+    document.getElementById('centerMsg').classList.remove('hidden');
+    document.getElementById('manualModal').classList.add('hidden');
+    
+    // 魔王簡介
+    showMessage(`DEPLOYMENT`, `【關卡 ${levelId} 戰況部署】\n敵方魔王: ${levelData.bossName}\n${levelData.desc}\n\n點擊畫面任一處以啟動推進戰砲！`, 0);
+
+    // 綁定按鈕
+    document.getElementById('btnManual').onclick = () => {
+        document.getElementById('manualModal').classList.remove('hidden');
+    };
+    document.getElementById('btnCloseManual').onclick = () => {
+        document.getElementById('manualModal').classList.add('hidden');
+    };
+    
+    // 綁定靜音按鈕
+    document.getElementById('btnToggleBGM').onclick = () => {
+        muteBGM = !muteBGM;
+        localStorage.setItem('tank_mute_bgm', muteBGM);
+        document.getElementById('btnToggleBGM').innerText = `🎵 BGM: ${muteBGM ? '關' : '開'}`;
+    };
+    document.getElementById('btnToggleSFX').onclick = () => {
+        muteSFX = !muteSFX;
+        localStorage.setItem('tank_mute_sfx', muteSFX);
+        document.getElementById('btnToggleSFX').innerText = `🔊 SFX: ${muteSFX ? '關' : '開'}`;
+    };
+    
+    // 初始化按鈕文字
+    document.getElementById('btnToggleBGM').innerText = `🎵 BGM: ${muteBGM ? '關' : '開'}`;
+    document.getElementById('btnToggleSFX').innerText = `🔊 SFX: ${muteSFX ? '關' : '開'}`;
+
+    // 商店開關
+    document.getElementById('btnShopToggle').onclick = () => {
+        openShop();
+    };
+    document.getElementById('btnShopClose').onclick = () => {
+        closeShop();
+    };
+
+    player.hp = player.maxHp;
+    player.shield = player.maxShield;
+    player.clicks = [];
+    player.x = 1000; player.y = 1000;
+    player.targetX = 1000; player.targetY = 1000;
+    player.angle = -Math.PI / 2;
+    player.turretAngle = -Math.PI / 2;
+
+    enemies = []; projectiles = []; particles = []; trails = []; floatingTexts = [];
+    levelTimer = 0; spawnTimer = 0;
+    bossSpawned = false; bossEntity = null;
+    timeScale = 1.0;
+}
+
+function showMessage(title, desc, duration = 0) {
+    const msg = document.getElementById('centerMsg');
+    document.getElementById('msgTitle').innerText = title;
+    document.getElementById('msgDesc').innerText = desc;
+    msg.classList.remove('hidden');
+    
+    const btn = document.getElementById('msgBtn');
+    if (duration > 0) {
+        btn.classList.add('hidden');
+        setTimeout(() => msg.classList.add('hidden'), duration);
+    } else {
+        btn.classList.remove('hidden');
+        btn.onclick = () => {
+            sounds.init();
+            msg.classList.add('hidden');
+        };
+    }
+}
+
+function gameOver() {
+    gameState = GAME_STATE.GAMEOVER;
+    sounds.explosion();
+    showMessage("任務失敗", "戰車遭到嚴重摧毀，戰線失守！\n請回選單重新部署升級核心。", 0);
+    document.getElementById('msgBtn').onclick = () => {
+        window.location.href = 'index.html';
+    };
+}
+
+function checkWinCondition() {
+    gameState = GAME_STATE.WIN;
+    
+    // Slow-motion 勝利定格
+    timeScale = 0.15;
+    sounds.upgrade();
+
+    // 更新解鎖關卡進度
+    let currentUnlocked = parseInt(localStorage.getItem('tank_unlocked_levels') || '1');
+    if (levelId === currentUnlocked && currentUnlocked < 5) {
+        localStorage.setItem('tank_unlocked_levels', currentUnlocked + 1);
+    }
+
+    setTimeout(() => {
+        if (levelId === 5) {
+            showMessage("🏆 宇宙制霸", "恭喜您擊敗了終極三頭魔龍，徹底守護了星際防線！您已成為傳奇！", 0);
+        } else {
+            showMessage("戰役突破", `成功擊退魔王！\n解鎖下一個關卡戰線。`, 0);
+        }
+        document.getElementById('msgBtn').onclick = () => {
+            window.location.href = 'index.html';
+        };
+    }, 1500 * 0.15); // 等待定格結束
+}
+
+// ----------------------------------------------------
+// 11. 整備升級商店介面
+// ----------------------------------------------------
+function openShop() {
+    sounds.playTone(400, 800, 0.1, 'sine', 0.1);
+    document.getElementById('shopPanel').classList.remove('translate-x-full');
+    renderShopList();
+}
+
+function closeShop() {
+    sounds.playTone(800, 400, 0.1, 'sine', 0.1);
+    document.getElementById('shopPanel').classList.add('translate-x-full');
+}
+
+function renderShopList() {
+    const list = document.getElementById('shopList');
+    list.innerHTML = '';
+
+    Object.keys(window.GameData.UPGRADES).forEach(key => {
+        const item = window.GameData.UPGRADES[key];
+        const currentLvl = upgradeLevels[key] || 0;
+        
+        // 計算花費
+        const cost = Math.floor(item.baseCost * Math.pow(item.costMultiplier, currentLvl));
+        const canAfford = totalScrap >= cost;
+
+        const row = document.createElement('div');
+        row.className = `p-3 rounded-xl border ${canAfford ? 'border-slate-800 bg-slate-900/40' : 'border-slate-900/20 bg-slate-950/40'} flex flex-col gap-2`;
+        
+        row.innerHTML = `
+            <div class="flex justify-between items-center">
+                <span class="text-sm font-bold flex items-center gap-1.5">
+                    <span>${item.icon}</span> ${item.name}
+                </span>
+                <span class="text-xs font-semibold text-blue-400 bg-blue-500/10 px-2 py-0.5 rounded-full border border-blue-500/20">
+                    Lv.${currentLvl}
+                </span>
+            </div>
+            
+            <p class="text-[10px] text-slate-400 leading-relaxed">${item.desc}</p>
+            
+            <div class="text-[10px] text-slate-500">
+                目前數值: <span class="text-slate-300 font-semibold">${item.getDisplayValue(currentLvl)}</span>
+            </div>
+            
+            <button onclick="buyUpgrade('${key}', ${cost})" class="upgrade-btn w-full mt-1.5 py-2 rounded-lg font-black text-xs transition flex justify-between px-3 ${canAfford ? 'bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white shadow' : 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700/30'}">
+                <span>升級核心</span>
+                <span>⚙️ ${cost}</span>
+            </button>
+        `;
+        list.appendChild(row);
+    });
+}
+
+window.buyUpgrade = function(key, cost) {
+    if (totalScrap >= cost) {
+        totalScrap -= cost;
+        upgradeLevels[key] = (upgradeLevels[key] || 0) + 1;
+        
+        // 寫入儲存
+        localStorage.setItem('tank_scrap', totalScrap);
+        localStorage.setItem('tank_upgrades', JSON.stringify(upgradeLevels));
+        
+        updateUIStats();
+        applyUpgrades();
+        renderShopList();
+        
+        sounds.upgrade();
+        spawnFloatingText("⚙️ 核心升級成功！", player.x, player.y - 40, '#34d399', true);
+    } else {
+        sounds.playTone(200, 150, 0.15, 'sawtooth', 0.15);
+        spawnFloatingText("⚠️ 戰略晶片不足！", player.x, player.y - 40, '#f87171');
+    }
+};
+
+// ----------------------------------------------------
+// 12. 畫面重調與開機
+// ----------------------------------------------------
+function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+requestAnimationFrame(gameLoop);
+initGame();
+</script>
+</body>
+</html>

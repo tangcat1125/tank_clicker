@@ -1,0 +1,967 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>星際防衛：戰車點擊戰記 - 關卡選單</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            background-color: #020617; /* slate 950 */
+            overflow-x: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+        }
+        #bgCanvas {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none;
+        }
+        .cyber-grid {
+            position: fixed; inset: 0;
+            background-image: 
+                linear-gradient(to right, rgba(59, 130, 246, 0.05) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(59, 130, 246, 0.05) 1px, transparent 1px);
+            background-size: 50px 50px;
+            z-index: 1; pointer-events: none;
+            transform: perspective(500px) rotateX(60deg) translateY(-100px) translateZ(-50px);
+            transform-origin: top center;
+            opacity: 0.5;
+            animation: gridMove 20s linear infinite;
+        }
+        @keyframes gridMove {
+            0% { background-position-y: 0px; }
+            100% { background-position-y: 1000px; }
+        }
+        .neon-glow {
+            text-shadow: 0 0 10px rgba(59, 130, 246, 0.6), 0 0 20px rgba(59, 130, 246, 0.4);
+        }
+        .neon-glow-red {
+            text-shadow: 0 0 10px rgba(239, 68, 68, 0.6), 0 0 20px rgba(239, 68, 68, 0.4);
+        }
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(59, 130, 246, 0.2);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.5), inset 0 0 20px rgba(59, 130, 246, 0.05);
+        }
+        .level-card {
+            transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+        }
+        .level-card:hover:not(.locked) {
+            transform: translateY(-5px);
+            border-color: rgba(59, 130, 246, 0.6);
+            box-shadow: 0 15px 30px rgba(59, 130, 246, 0.2);
+        }
+        .level-card.locked {
+            filter: grayscale(80%);
+            opacity: 0.55;
+            border-color: rgba(100, 116, 139, 0.2);
+        }
+        
+        /* 預設直式手機佈局：隱藏橫向地圖，顯示直向卡片列表 */
+        .landscape-map-container {
+            display: none !important;
+        }
+        .portrait-cards-container {
+            display: block !important;
+        }
+
+        /* 橫式寬螢幕佈局：顯示橫向地圖，隱藏直向卡片列表 */
+        @media (min-aspect-ratio: 1.15) {
+            .landscape-map-container {
+                display: flex !important;
+            }
+            .portrait-cards-container {
+                display: none !important;
+            }
+        }
+        @media (max-aspect-ratio: 1.15) {
+            .mobile-order-first { order: -1; }
+            .mobile-order-second { order: 1; }
+        }
+        
+        body::before {
+            content: "";
+            position: fixed;
+            inset: 0;
+            background-image: url('cardbank/level_map.jpg');
+            background-size: cover;
+            background-position: center;
+            opacity: 0.18; /* Faded background map */
+            z-index: -1;
+            pointer-events: none;
+        }
+        
+        @keyframes ping-slow {
+            0% { transform: scale(1); opacity: 0.8; }
+            100% { transform: scale(1.6); opacity: 0; }
+        }
+        .animate-ping-slow {
+            animation: ping-slow 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+        }
+    </style>
+</head>
+<body class="text-white relative min-h-screen pb-12">
+
+    <!-- 粒子星空畫布 -->
+    <canvas id="bgCanvas"></canvas>
+    
+    <!-- 3D 滾動科幻網格 -->
+    <div class="cyber-grid"></div>
+
+    <div class="relative z-10 max-w-6xl mx-auto px-4 pt-10">
+        <header class="text-center mb-10 select-none">
+            <div class="inline-block px-4 py-1.5 bg-blue-500/10 border border-blue-500/30 rounded-full text-blue-400 font-bold tracking-wider text-sm uppercase mb-3 animate-pulse">
+                TACTICAL COMBAT INTERFACE
+            </div>
+            <h1 class="text-6xl md:text-8xl font-black tracking-widest text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-cyan-300 to-indigo-500 neon-glow uppercase mb-4">
+                俯視星際防衛
+            </h1>
+            <p class="text-slate-200 max-w-3xl mx-auto text-lg md:text-xl font-medium leading-relaxed">
+                操作終極重裝戰車，瘋狂開砲掃蕩外星虫群與鋼鐵母艦。解鎖手勢技能、升級裝備核心，踏上宇宙制霸之路！
+            </p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-4 gap-8">
+            <!-- 左側控制面板 -->
+            <div class="space-y-6 flex flex-col mobile-order-second">
+                <!-- 玩家戰車核心卡片 -->
+                <div class="glass-panel p-4 rounded-2xl border border-blue-500/30 flex flex-col items-center cursor-pointer transition-all hover:scale-105 active:scale-98 shadow-md" onclick="openPlayerTankGallery()">
+                    <div class="text-[10px] text-blue-400 font-bold tracking-widest uppercase mb-1">Active Tank Model</div>
+                    <div id="playerTankTierTitle" class="text-sm font-black text-white mb-2">TIER 1 輕裝偵察戰車</div>
+                    <div class="w-full h-32 flex items-center justify-center overflow-hidden bg-slate-950/40 rounded-xl border border-slate-800">
+                        <img id="playerTankImg" src="cardbank/player_tank/cute_child_style_tank_sticker.png" class="max-h-full max-w-full object-contain filter drop-shadow-[0_0_10px_rgba(59,130,246,0.35)]" alt="Player Tank" />
+                    </div>
+                    <p class="text-[10px] text-slate-400 mt-2">Click to view evolution gallery</p>
+                </div>
+
+                <!-- 玩家數據核心 -->
+                <div class="glass-panel p-6 rounded-2xl border-l-4 border-l-blue-500">
+                    <h2 class="text-xl font-black tracking-wide text-blue-400 mb-4 flex items-center gap-2">
+                        <span>📊</span> 戰役記錄核心
+                    </h2>
+                    <div class="space-y-4 text-base">
+                        <div class="flex justify-between border-b border-slate-800 pb-2">
+                            <span class="text-slate-300 font-medium">戰役通關進度</span>
+                            <span id="statLevelCleared" class="font-black text-emerald-400">0 / 5</span>
+                        </div>
+                        <div class="flex justify-between border-b border-slate-800 pb-2">
+                            <span class="text-slate-300 font-medium">戰術解鎖關卡</span>
+                            <span id="statLevelUnlocked" class="font-black text-blue-300">4 / 5</span>
+                        </div>
+                        <div class="flex justify-between border-b border-slate-800 pb-2">
+                            <span class="text-slate-300 font-medium">總收集晶片</span>
+                            <span id="statScrap" class="font-black text-yellow-400">0 ⚙️</span>
+                        </div>
+                        <div class="flex justify-between border-b border-slate-800 pb-2">
+                            <span class="text-slate-300 font-medium">主砲升級等級</span>
+                            <span id="statUpgradeDmg" class="font-black text-red-300">Lv.0</span>
+                        </div>
+                        <div class="flex justify-between border-b border-slate-800 pb-2">
+                            <span class="text-slate-300 font-medium">裝填系統等級</span>
+                            <span id="statUpgradeRate" class="font-black text-green-300">Lv.0</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-300 font-medium">護盾/無人機等級</span>
+                            <span id="statUpgradeDrone" class="font-black text-purple-300">Lv.0 / Lv.0</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 說明手冊連結 -->
+                <a href="manual.html" class="w-full py-3.5 bg-cyan-950/40 hover:bg-cyan-900/60 border border-cyan-500/30 text-cyan-300 text-base font-black rounded-xl transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 shadow-md">
+                    📖 TACTICAL MANUAL (EN)
+                </a>
+
+                <!-- 存檔管理區 -->
+                <div class="glass-panel p-6 rounded-2xl border-l-4 border-l-emerald-500 space-y-4">
+                    <h2 class="text-xl font-black tracking-wide text-emerald-400 flex items-center gap-2">
+                        <span>💾</span> 存檔備份核心
+                    </h2>
+                    <p class="text-slate-300 text-sm leading-relaxed">
+                        可匯出目前核心數據，或匯入 JSON 存檔以還原進度。
+                    </p>
+                    <div class="flex flex-col gap-2.5">
+                        <button id="btnExportSave" class="w-full py-3 bg-blue-900/40 hover:bg-blue-800/60 border border-blue-500/30 text-blue-300 text-sm font-black rounded-xl transition-all active:scale-[0.98] tracking-wider">
+                            📤 匯出存檔 (Export JSON)
+                        </button>
+                        <label class="w-full py-3 bg-emerald-900/40 hover:bg-emerald-800/60 border border-emerald-500/30 text-emerald-300 text-sm font-black rounded-xl text-center cursor-pointer transition-all active:scale-[0.98] tracking-wider block">
+                            📥 匯入存檔 (Import JSON)
+                            <input type="file" id="btnImportSave" accept=".json" class="hidden" />
+                        </label>
+                    </div>
+                </div>
+
+                <!-- 戰利品魔王商店 -->
+                <button id="btnBossShop" class="w-full py-3.5 bg-indigo-950/50 hover:bg-indigo-900/70 border border-indigo-500/40 text-indigo-300 text-base font-black rounded-xl transition-all active:scale-[0.98] tracking-wider flex items-center justify-center gap-2 shadow-lg">
+                    🛒 戰利品魔王商店 (Boss Shop)
+                </button>
+            </div>
+
+            <!-- 右側關卡選擇 -->
+            <div class="lg:col-span-3 space-y-4 mobile-order-first">
+                <!-- 橫式地圖選關 -->
+                <div class="landscape-map-container flex flex-col items-center justify-center">
+                    <div class="relative w-full max-w-[850px] aspect-[16/9] rounded-3xl border border-blue-500/20 overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.85)] bg-slate-950/80">
+                        <img src="cardbank/level_map.jpg" alt="Campaign Map" class="w-full h-full object-cover opacity-70 brightness-[0.75] select-none pointer-events-none" />
+                        <div id="mapNodes"></div>
+                    </div>
+                    <p class="text-[10px] text-slate-500 mt-3 tracking-wider uppercase">✨ Click on the boss markers to deploy your tank into the combat zone</p>
+                </div>
+                
+                <!-- 直式卡片選關 -->
+                <div class="portrait-cards-container space-y-4" id="levelContainer">
+                    <!-- 關卡列表由 JS 動態載入 -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 載入共用數據 -->
+    <script src="cardbank/game_data.js"></script>
+    <script src="cardbank/image_manifest.js"></script>
+    <script>
+        // Web Audio Procedural Synth For Menu UI
+        class MenuAudioSynth {
+            constructor() {
+                this.ctx = null;
+            }
+            init() {
+                if (!this.ctx) {
+                    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+            }
+            playTone(startFreq, endFreq, duration, type = 'sine', vol = 0.05) {
+                this.init();
+                if (this.ctx.state === 'suspended') this.ctx.resume();
+                
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                
+                osc.type = type;
+                osc.frequency.setValueAtTime(startFreq, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(endFreq, this.ctx.currentTime + duration);
+                
+                gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+                
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                
+                osc.start();
+                osc.stop(this.ctx.currentTime + duration);
+            }
+            playHover() {
+                this.init();
+                if (this.ctx.state === 'suspended') this.ctx.resume();
+                
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(440, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(880, this.ctx.currentTime + 0.08);
+                
+                gain.gain.setValueAtTime(0.04, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.08);
+                
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.08);
+            }
+            playClick() {
+                this.init();
+                if (this.ctx.state === 'suspended') this.ctx.resume();
+                
+                const osc1 = this.ctx.createOscillator();
+                const osc2 = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                
+                osc1.type = 'sawtooth';
+                osc1.frequency.setValueAtTime(150, this.ctx.currentTime);
+                osc1.frequency.linearRampToValueAtTime(600, this.ctx.currentTime + 0.15);
+                
+                osc2.type = 'sine';
+                osc2.frequency.setValueAtTime(300, this.ctx.currentTime);
+                osc2.frequency.linearRampToValueAtTime(1200, this.ctx.currentTime + 0.15);
+                
+                gain.gain.setValueAtTime(0.08, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.15);
+                
+                osc1.connect(gain);
+                osc2.connect(gain);
+                gain.connect(this.ctx.destination);
+                
+                osc1.start();
+                osc2.start();
+                osc1.stop(this.ctx.currentTime + 0.15);
+                osc2.stop(this.ctx.currentTime + 0.15);
+            }
+        }
+        
+        const synth = new MenuAudioSynth();
+
+        // 讀取進度與自動遷移舊存檔
+        let clearedLevels = [];
+        try {
+            const raw = JSON.parse(localStorage.getItem('tank_cleared_levels') || '[]');
+            clearedLevels = [...new Set(raw.map(Number))].filter(id => id >= 1 && id <= 5);
+        } catch(e) { clearedLevels = []; }
+
+        // 舊存檔相容遷移
+        const safeInt = (value, fallback = 0) => {
+            const parsed = Number.parseInt(value, 10);
+            return Number.isFinite(parsed) ? parsed : fallback;
+        };
+        const safeJson = (value, fallback) => {
+            try {
+                const parsed = JSON.parse(value);
+                return parsed ?? fallback;
+            } catch {
+                return fallback;
+            }
+        };
+
+        const legacyUnlocked = safeInt(localStorage.getItem('tank_unlocked_levels'), 0);
+        if (clearedLevels.length === 0 && legacyUnlocked > 1) {
+            for (let i = 1; i < legacyUnlocked; i++) {
+                if (!clearedLevels.includes(i)) clearedLevels.push(i);
+            }
+            localStorage.setItem('tank_cleared_levels', JSON.stringify(clearedLevels));
+        }
+
+        // 檢查前四關是否全過以決定解鎖第五關
+        const allFourCleared = [1, 2, 3, 4].every(id => clearedLevels.includes(id));
+        let unlockedLevels = allFourCleared ? 5 : 4;
+        
+        let totalScrap = safeInt(localStorage.getItem('tank_scrap'), 0);
+        let upgradeLevels = safeJson(localStorage.getItem('tank_upgrades'), { clickDamage: 0, fireRate: 0, critMatrix: 0, shieldGenerator: 0, autoDrone: 0 });
+        upgradeLevels = {
+            clickDamage: safeInt(upgradeLevels.clickDamage, 0),
+            fireRate: safeInt(upgradeLevels.fireRate, 0),
+            critMatrix: safeInt(upgradeLevels.critMatrix, 0),
+            shieldGenerator: safeInt(upgradeLevels.shieldGenerator, 0),
+            autoDrone: safeInt(upgradeLevels.autoDrone, 0)
+        };
+        
+        // 計算主角機總升級數以決定 Active Tier
+        const clickLvl = upgradeLevels.clickDamage || 0;
+        const rateLvl = upgradeLevels.fireRate || 0;
+        const critLvl = upgradeLevels.critMatrix || 0;
+        const shieldLvl = upgradeLevels.shieldGenerator || 0;
+        const droneLvl = upgradeLevels.autoDrone || 0;
+        const totalUpgrades = clickLvl + rateLvl + critLvl + shieldLvl + droneLvl;
+        
+        let activeTier = 1;
+        if (totalUpgrades >= 16) {
+            activeTier = 3;
+        } else if (totalUpgrades >= 6) {
+            activeTier = 2;
+        }
+        
+        const playerTankPaths = {
+            1: 'cardbank/player_tank/cute_child_style_tank_sticker.png',
+            2: 'cardbank/player_tank/cute_tank_character_illustration.png',
+            3: 'cardbank/player_tank/cute_but_threatening_tank_robot.png'
+        };
+        document.getElementById('playerTankImg').src = playerTankPaths[activeTier];
+        const tierNames = {
+            1: "TIER 1 輕裝偵察戰車",
+            2: "TIER 2 重裝電漿戰車",
+            3: "TIER 3 終極天罰毀滅者"
+        };
+        document.getElementById('playerTankTierTitle').innerText = tierNames[activeTier];
+
+        // 更新左邊統計數據 (獨立的通關進度與解鎖進度)
+        const clearedCount = clearedLevels.length;
+        document.getElementById('statLevelCleared').innerText = `${clearedCount} / 5`;
+        document.getElementById('statLevelUnlocked').innerText = allFourCleared ? '5 / 5' : '4 / 5';
+        document.getElementById('statScrap').innerText = `${totalScrap} ⚙️`;
+        document.getElementById('statUpgradeDmg').innerText = `Lv.${upgradeLevels.clickDamage}`;
+        document.getElementById('statUpgradeRate').innerText = `Lv.${upgradeLevels.fireRate}`;
+        document.getElementById('statUpgradeDrone').innerText = `Lv.${upgradeLevels.shieldGenerator} / Lv.${upgradeLevels.autoDrone}`;
+
+        const mapPositions = [
+            { 
+                left: '12%', top: '48%', 
+                btnClass: 'border-emerald-400 bg-emerald-500/25 text-white shadow-[0_0_15px_rgba(16,185,129,0.4)]',
+                pingClass: 'border-emerald-400',
+                textClass: 'text-emerald-400',
+                gradClass: 'from-emerald-600 to-teal-500',
+                arrowBorder: 'border-emerald-500/30'
+            },
+            { 
+                left: '28%', top: '38%', 
+                btnClass: 'border-indigo-400 bg-indigo-500/25 text-white shadow-[0_0_15px_rgba(99,102,241,0.4)]',
+                pingClass: 'border-indigo-400',
+                textClass: 'text-indigo-400',
+                gradClass: 'from-indigo-600 to-blue-500',
+                arrowBorder: 'border-indigo-500/30'
+            },
+            { 
+                left: '51%', top: '42%', 
+                btnClass: 'border-cyan-400 bg-cyan-500/25 text-white shadow-[0_0_15px_rgba(6,182,212,0.4)]',
+                pingClass: 'border-cyan-400',
+                textClass: 'text-cyan-400',
+                gradClass: 'from-cyan-600 to-blue-500',
+                arrowBorder: 'border-cyan-500/30'
+            },
+            { 
+                left: '70%', top: '43%', 
+                btnClass: 'border-purple-400 bg-purple-500/25 text-white shadow-[0_0_15px_rgba(168,85,247,0.4)]',
+                pingClass: 'border-purple-400',
+                textClass: 'text-purple-400',
+                gradClass: 'from-purple-600 to-indigo-500',
+                arrowBorder: 'border-purple-500/30'
+            },
+            { 
+                left: '88%', top: '45%', 
+                btnClass: 'border-red-400 bg-red-500/25 text-white shadow-[0_0_15px_rgba(239,68,68,0.4)]',
+                pingClass: 'border-red-400',
+                textClass: 'text-red-400',
+                gradClass: 'from-red-600 to-orange-500',
+                arrowBorder: 'border-red-500/30'
+            }
+        ];
+
+        // 動態生成關卡卡片與地圖節點
+        const container = document.getElementById('levelContainer');
+        const mapNodesContainer = document.getElementById('mapNodes');
+        
+        container.innerHTML = '';
+        mapNodesContainer.innerHTML = '';
+        
+        window.GameData.LEVELS.forEach(lvl => {
+            const isLocked = lvl.id > unlockedLevels;
+            const isCleared = clearedLevels.includes(lvl.id);
+            const starsHtml = '⭐'.repeat(lvl.stars) + '☆'.repeat(5 - lvl.stars);
+            
+            // 1. 生成直式卡片
+            const card = document.createElement('div');
+            card.className = `level-card glass-panel p-6 rounded-2xl flex flex-col md:flex-row items-center justify-between border-l-4 ${isLocked ? 'locked border-l-slate-600' : 'border-l-blue-500'} relative overflow-hidden`;
+            
+            let statusBadge = '';
+            if (isLocked) {
+                statusBadge = '<span class="text-xs text-slate-500 bg-slate-900 border border-slate-800 px-2 py-0.5 rounded">🔒 戰術鎖定</span>';
+            } else if (isCleared) {
+                statusBadge = '<span class="text-xs text-emerald-400 bg-emerald-950/60 border border-emerald-500/40 px-2 py-0.5 rounded flex items-center gap-1 font-bold">🏆 已通關</span>';
+            } else {
+                statusBadge = '<span class="text-xs text-blue-400 bg-blue-950/40 border border-blue-500/20 px-2 py-0.5 rounded flex items-center gap-1">⚔️ 戰線已開闢</span>';
+            }
+
+            const bossImgPath = {
+                1: 'cardbank/boss_1/cute_tank_monster_sticker_illustration.png',
+                2: 'cardbank/boss_2/bomb_robot_action_pose.png',
+                3: 'cardbank/boss_3/machine_monster_chaos_battlefield.png',
+                4: 'cardbank/boss_4/cute_zombie_dragon_monster.png',
+                5: 'cardbank/boss_5/cute_fire_breathing_dragon_painting.png'
+            }[lvl.id];
+            const imgFilterClass = isLocked ? 'grayscale opacity-30' : '';
+
+            card.innerHTML = `
+                <!-- 背景微弱發光 -->
+                <div class="absolute inset-0 bg-gradient-to-r ${lvl.bgColor} opacity-10 pointer-events-none"></div>
+                
+                <div class="flex flex-col md:flex-row items-center gap-5 w-full">
+                    <!-- Boss Thumbnail -->
+                    <div class="w-20 h-20 md:w-24 md:h-24 rounded-xl border border-slate-800 bg-slate-900/60 overflow-hidden flex-shrink-0 flex items-center justify-center">
+                        <img src="${bossImgPath}" alt="${lvl.bossName}" class="w-full h-full object-cover ${imgFilterClass}" />
+                    </div>
+                    
+                    <div class="flex-1 space-y-2 select-none pointer-events-none text-left">
+                        <div class="flex flex-wrap items-center gap-3">
+                            <span class="text-3xl font-black ${isLocked ? 'text-slate-400' : 'text-blue-400'} tracking-wider">LEVEL 0${lvl.id}</span>
+                            <span class="text-sm text-yellow-400 tracking-widest bg-yellow-400/10 px-2 py-0.5 rounded border border-yellow-400/20">${starsHtml}</span>
+                            ${statusBadge}
+                        </div>
+                        <h3 class="text-2xl font-black ${isLocked ? 'text-slate-400' : 'text-white'}">${lvl.name}</h3>
+                        <p class="text-slate-200 text-sm md:text-base max-w-xl leading-relaxed">${lvl.desc}</p>
+                    </div>
+                    
+                    <div class="mt-4 md:mt-0 flex flex-col items-center justify-center w-full md:w-auto">
+                        ${isLocked ? `
+                            <button class="w-full md:w-44 py-3.5 bg-slate-800 border border-slate-700 text-slate-500 text-sm font-black rounded-xl cursor-not-allowed uppercase flex items-center justify-center gap-2">
+                                <span>🔒</span> 鎖定中
+                            </button>
+                        ` : `
+                            <button onclick="enterLevel(${lvl.id})" class="w-full md:w-44 py-3.5 bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 border border-blue-400/30 text-white text-base font-black rounded-xl transition-all shadow-[0_0_15px_rgba(59,130,246,0.3)] active:scale-[0.97] uppercase flex items-center justify-center gap-2">
+                                <span>▶</span> 部署戰車
+                            </button>
+                        `}
+                    </div>
+                </div>
+            `;
+            
+            if (!isLocked) {
+                const btn = card.querySelector('button');
+                btn.addEventListener('mouseenter', () => synth.playHover());
+            }
+            container.appendChild(card);
+
+            // 2. 生成橫式地圖選關節點
+            const pos = mapPositions[lvl.id - 1];
+            const node = document.createElement('div');
+            node.className = `absolute -translate-x-1/2 -translate-y-1/2 group z-20`;
+            node.style.left = pos.left;
+            node.style.top = pos.top;
+            
+            if (isLocked) {
+                node.innerHTML = `
+                    <button class="relative w-12 h-12 rounded-full border border-slate-700 bg-slate-900/90 flex items-center justify-center font-bold text-slate-500 cursor-not-allowed shadow-inner transition-all duration-300">
+                        🔒
+                    </button>
+                    <!-- Tooltip -->
+                    <div class="absolute bottom-14 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-300 transform translate-y-2 group-hover:translate-y-0 flex flex-col items-center z-50">
+                        <div class="bg-slate-950/95 border border-slate-800 px-4 py-2.5 rounded-xl text-center shadow-[0_10px_25px_rgba(0,0,0,0.95)] w-56 backdrop-blur-md">
+                            <!-- Tooltip Boss Image -->
+                            <div class="w-full h-24 rounded-lg overflow-hidden mb-2 border border-slate-800 bg-slate-900/60">
+                                <img src="${bossImgPath}" alt="${lvl.bossName}" class="w-full h-full object-cover grayscale opacity-30" />
+                            </div>
+                            <div class="text-xs font-bold text-slate-500 uppercase tracking-widest">Level 0${lvl.id}</div>
+                            <div class="text-sm font-black text-slate-400 mb-1.5">${lvl.name}</div>
+                            <div class="text-xs text-red-500 font-black bg-red-950/20 border border-red-500/10 py-1 rounded">🔒 戰術鎖定 (需前四關全過)</div>
+                        </div>
+                        <div class="w-2.5 h-2.5 bg-slate-950 border-r border-b border-slate-800 transform rotate-45 -mt-1.5"></div>
+                    </div>
+                `;
+            } else {
+                let statusHtml = '';
+                if (isCleared) {
+                    statusHtml = `<div class="text-xs text-emerald-400 font-bold bg-emerald-950/30 border border-emerald-500/20 py-1 rounded mb-2 flex items-center justify-center gap-1">🏆 戰役已通關</div>`;
+                } else {
+                    statusHtml = `<div class="text-xs text-cyan-400 font-bold bg-cyan-950/30 border border-cyan-500/20 py-1 rounded mb-2 flex items-center justify-center gap-1">⚔️ 戰線已開闢 (未通關)</div>`;
+                }
+
+                node.innerHTML = `
+                    <button onclick="enterLevel(${lvl.id})" class="relative w-12 h-12 rounded-full border-2 ${pos.btnClass} flex items-center justify-center font-black text-white hover:scale-115 hover:border-white transition-all duration-300 active:scale-95">
+                        0${lvl.id}
+                        ${isCleared ? '<span class="absolute -top-1.5 -right-1.5 text-[8px] bg-emerald-500 text-white rounded-full w-4 h-4 flex items-center justify-center border border-white shadow font-bold">✓</span>' : ''}
+                        <!-- 雷達掃描呼吸圈 -->
+                        <div class="absolute inset-0 rounded-full border border-2 ${pos.pingClass} animate-ping-slow opacity-60"></div>
+                    </button>
+                    <!-- Tooltip -->
+                    <div class="absolute bottom-14 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-300 transform translate-y-2 group-hover:translate-y-0 flex flex-col items-center z-50">
+                        <div class="bg-slate-950/95 border ${pos.arrowBorder} px-4 py-3 rounded-xl text-center shadow-[0_10px_25px_rgba(0,0,0,0.95)] w-64 backdrop-blur-md">
+                            <!-- Tooltip Boss Image -->
+                            <div class="w-full h-24 rounded-lg overflow-hidden mb-2 border border-slate-800 bg-slate-900/60">
+                                <img src="${bossImgPath}" alt="${lvl.bossName}" class="w-full h-full object-cover" />
+                            </div>
+                            <div class="text-xs font-bold ${pos.textClass} uppercase tracking-widest">Level 0${lvl.id}</div>
+                            <div class="text-sm font-black text-white mb-0.5">${lvl.name}</div>
+                            <div class="text-xs text-slate-300 mb-2 leading-relaxed">${lvl.desc.split('。')[0]}</div>
+                            ${statusHtml}
+                            <div class="text-sm text-yellow-400 mb-2.5">${starsHtml}</div>
+                            <div class="w-full py-1.5 bg-gradient-to-r ${pos.gradClass} text-xs font-black rounded-lg text-white uppercase tracking-wider">部署戰車</div>
+                        </div>
+                        <div class="w-2.5 h-2.5 bg-slate-950 border-r border-b ${pos.arrowBorder} transform rotate-45 -mt-1.5"></div>
+                    </div>
+                `;
+                
+                const btn = node.querySelector('button');
+                btn.addEventListener('mouseenter', () => synth.playHover());
+            }
+            mapNodesContainer.appendChild(node);
+        });
+
+        function enterLevel(id) {
+            synth.playClick();
+            setTimeout(() => {
+                window.location.href = `play.html?level=${id}`;
+            }, 180);
+        }
+
+        // ----------------------------------------------------
+        // 魔王商店與畫廊控制器
+        // ----------------------------------------------------
+        let purchasedBosses = [];
+        try {
+            const raw = JSON.parse(localStorage.getItem('tank_purchased_bosses') || '[]');
+            purchasedBosses = [...new Set(raw.map(Number))].filter(id => id >= 1 && id <= 5);
+        } catch(e) { purchasedBosses = []; }
+
+        const BOSS_PRICES = { 1: 150, 2: 300, 3: 800, 4: 1500, 5: 4000 };
+
+        function openBossShop() {
+            synth.playTone(400, 800, 0.1, 'sine', 0.1);
+            document.getElementById('bossShopModal').classList.remove('hidden');
+            renderBossShop();
+        }
+
+        function closeBossShop() {
+            synth.playTone(800, 400, 0.1, 'sine', 0.1);
+            document.getElementById('bossShopModal').classList.add('hidden');
+        }
+
+        document.getElementById('btnBossShop').onclick = openBossShop;
+        document.getElementById('btnCloseBossShop').onclick = closeBossShop;
+
+        function renderBossShop() {
+            document.getElementById('bossShopScrap').innerText = `${totalScrap} ⚙️`;
+            const listContainer = document.getElementById('bossShopList');
+            listContainer.innerHTML = '';
+
+            window.GameData.LEVELS.forEach(lvl => {
+                const isCleared = clearedLevels.includes(lvl.id);
+                const isPurchased = purchasedBosses.includes(lvl.id);
+                const price = BOSS_PRICES[lvl.id];
+                const canAfford = totalScrap >= price;
+
+                const row = document.createElement('div');
+                row.className = `p-4 rounded-2xl border ${isPurchased ? 'border-emerald-500/20 bg-emerald-950/10' : 'border-slate-800 bg-slate-900/40'} flex flex-col md:flex-row justify-between items-center gap-4`;
+
+                let actionHtml = '';
+                let statusTextHtml = '';
+
+                if (!isCleared) {
+                    statusTextHtml = `<span class="text-xs text-red-400 bg-red-950/20 border border-red-500/10 px-2 py-1 rounded">🔒 尚未在戰役中擊敗此魔王</span>`;
+                    actionHtml = `
+                        <button class="w-full md:w-44 py-2.5 bg-slate-800 border border-slate-700 text-slate-500 text-sm font-black rounded-xl cursor-not-allowed uppercase flex items-center justify-center gap-1.5">
+                            <span>🔒</span> 鎖定中
+                        </button>
+                    `;
+                } else if (isPurchased) {
+                    statusTextHtml = `<span class="text-xs text-emerald-400 bg-emerald-950/40 border border-emerald-500/20 px-2 py-1 rounded font-bold">✅ 已收藏 (Owned)</span>`;
+                    actionHtml = `
+                        <button onclick="openGallery(${lvl.id})" class="w-full md:w-44 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 border border-emerald-400/30 text-white text-sm font-black rounded-xl transition active:scale-95 flex items-center justify-center gap-1.5 shadow">
+                            <span>🖼️</span> 欣賞畫作 (View)
+                        </button>
+                    `;
+                } else {
+                    statusTextHtml = `<span class="text-xs text-indigo-400 bg-indigo-950/40 border border-indigo-500/20 px-2 py-1 rounded">🔓 已擊敗 (可購買)</span>`;
+                    actionHtml = `
+                        <button onclick="buyBossCard(${lvl.id}, ${price})" class="w-full md:w-44 py-2.5 ${canAfford ? 'bg-gradient-to-r from-indigo-600 to-purple-500 hover:from-indigo-500 hover:to-purple-400 text-white shadow shadow-indigo-500/20' : 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700/30'} text-sm font-black rounded-xl transition active:scale-95 flex items-center justify-center gap-1.5">
+                            <span>🛒</span> 購買卡片 (${price} ⚙️)
+                        </button>
+                    `;
+                }
+
+                row.innerHTML = `
+                    <div class="flex-1 text-left space-y-1 select-none pointer-events-none">
+                        <div class="flex items-center gap-2">
+                            <span class="text-lg font-black text-indigo-400">Level 0${lvl.id}</span>
+                            ${statusTextHtml}
+                        </div>
+                        <h4 class="text-base font-bold text-white">${lvl.bossName}</h4>
+                        <p class="text-slate-400 text-xs">${lvl.desc.split('。')[0]}</p>
+                    </div>
+                    <div class="w-full md:w-auto flex justify-end">
+                        ${actionHtml}
+                    </div>
+                `;
+                listContainer.appendChild(row);
+            });
+        }
+
+        window.buyBossCard = function(id, price) {
+            synth.playClick();
+            if (totalScrap < price) return;
+            
+            totalScrap -= price;
+            localStorage.setItem('tank_scrap', totalScrap);
+            purchasedBosses.push(id);
+            localStorage.setItem('tank_purchased_bosses', JSON.stringify(purchasedBosses));
+            
+            // 更新首頁與商店數據顯示
+            document.getElementById('statScrap').innerText = `${totalScrap} ⚙️`;
+            
+            alert('🎉 購買成功！您已解鎖該魔王，隨行守護戰力已自動啟動。');
+            renderBossShop();
+        };
+
+        let galleryLvlId = null;
+        let galleryIdx = 0;
+
+        window.openGallery = function(lvlId) {
+            synth.playTone(500, 1000, 0.1, 'sine', 0.1);
+            galleryLvlId = lvlId;
+            galleryIdx = 0;
+            document.getElementById('bossGalleryModal').classList.remove('hidden');
+            showGalleryItem();
+        }
+
+        function closeGallery() {
+            synth.playTone(1000, 500, 0.1, 'sine', 0.1);
+            document.getElementById('bossGalleryModal').classList.add('hidden');
+        }
+
+        document.getElementById('btnCloseGallery').onclick = closeGallery;
+
+        function showGalleryItem() {
+            const images = window.ImageManifest[String(galleryLvlId)] || [];
+            if (images.length === 0) return;
+            
+            const lvl = window.GameData.LEVELS.find(l => l.id === galleryLvlId);
+            document.getElementById('galleryTitle').innerText = `【${lvl.bossName}】概念珍藏卡`;
+            
+            const filename = images[galleryIdx];
+            const imgPath = `cardbank/boss_${galleryLvlId}/${filename}`;
+            document.getElementById('galleryImg').src = imgPath;
+            
+            document.getElementById('galleryPages').innerText = `${galleryIdx + 1} / ${images.length}`;
+        }
+
+        document.getElementById('btnPrevGallery').onclick = () => {
+            synth.playClick();
+            const images = window.ImageManifest[String(galleryLvlId)] || [];
+            if (images.length === 0) return;
+            galleryIdx = (galleryIdx - 1 + images.length) % images.length;
+            showGalleryItem();
+        };
+
+        document.getElementById('btnNextGallery').onclick = () => {
+            synth.playClick();
+            const images = window.ImageManifest[String(galleryLvlId)] || [];
+            if (images.length === 0) return;
+            galleryIdx = (galleryIdx + 1) % images.length;
+            showGalleryItem();
+        };
+
+        // 匯出存檔 (Export JSON)
+        document.getElementById('btnExportSave').onclick = () => {
+            synth.playClick();
+            const saveData = {
+                tank_scrap: localStorage.getItem('tank_scrap') || '0',
+                tank_unlocked_levels: localStorage.getItem('tank_unlocked_levels') || '4',
+                tank_cleared_levels: localStorage.getItem('tank_cleared_levels') || '[]',
+                tank_purchased_bosses: localStorage.getItem('tank_purchased_bosses') || '[]',
+                tank_upgrades: localStorage.getItem('tank_upgrades') || '{"clickDamage":0,"fireRate":0,"critMatrix":0,"shieldGenerator":0,"autoDrone":0}',
+                tank_mute_bgm: localStorage.getItem('tank_mute_bgm') || 'false',
+                tank_mute_sfx: localStorage.getItem('tank_mute_sfx') || 'false'
+            };
+            const dataStr = JSON.stringify(saveData, null, 4);
+            const blob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `tank_clicker_save_${new Date().toISOString().slice(0, 10)}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        };
+
+        // 匯入存檔 (Import JSON)
+        document.getElementById('btnImportSave').onchange = (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            synth.playClick();
+            const reader = new FileReader();
+            reader.onload = (evt) => {
+                try {
+                    const data = JSON.parse(evt.target.result);
+                    if (data.tank_scrap !== undefined) localStorage.setItem('tank_scrap', data.tank_scrap);
+                    if (data.tank_unlocked_levels !== undefined) localStorage.setItem('tank_unlocked_levels', data.tank_unlocked_levels);
+                    if (data.tank_cleared_levels !== undefined) {
+                        const cleared = typeof data.tank_cleared_levels === 'string' ? data.tank_cleared_levels : JSON.stringify(data.tank_cleared_levels);
+                        localStorage.setItem('tank_cleared_levels', cleared);
+                    }
+                    if (data.tank_purchased_bosses !== undefined) {
+                        const purchased = typeof data.tank_purchased_bosses === 'string' ? data.tank_purchased_bosses : JSON.stringify(data.tank_purchased_bosses);
+                        localStorage.setItem('tank_purchased_bosses', purchased);
+                    }
+                    if (data.tank_upgrades !== undefined) {
+                        const upgrades = typeof data.tank_upgrades === 'string' ? data.tank_upgrades : JSON.stringify(data.tank_upgrades);
+                        localStorage.setItem('tank_upgrades', upgrades);
+                    }
+                    if (data.tank_mute_bgm !== undefined) localStorage.setItem('tank_mute_bgm', data.tank_mute_bgm);
+                    if (data.tank_mute_sfx !== undefined) localStorage.setItem('tank_mute_sfx', data.tank_mute_sfx);
+                    
+                    alert('📦 存檔匯入成功！系統將自動重載頁面。');
+                    window.location.reload();
+                } catch (err) {
+                    alert('⚠️ 存檔匯入失敗：無效的 JSON 存檔檔案結構！');
+                    console.error(err);
+                }
+            };
+            reader.readAsText(file);
+        };
+
+        // ----------------------------------------------------
+        // Canvas 粒子星空背景
+        // ----------------------------------------------------
+        const canvas = document.getElementById('bgCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        let stars = [];
+        
+        function initStars() {
+            stars = [];
+            const count = Math.floor((canvas.width * canvas.height) / 8000);
+            for(let i=0; i<count; i++) {
+                stars.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    size: Math.random() * 1.5 + 0.5,
+                    speed: Math.random() * 0.15 + 0.05,
+                    alpha: Math.random()
+                });
+            }
+        }
+        
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            initStars();
+        }
+        
+        window.addEventListener('resize', resize);
+        resize();
+        
+        function animate() {
+            ctx.fillStyle = '#020617';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            stars.forEach(star => {
+                star.y += star.speed;
+                if(star.y > canvas.height) {
+                    star.y = 0;
+                    star.x = Math.random() * canvas.width;
+                }
+                
+                star.alpha += (Math.random() - 0.5) * 0.05;
+                star.alpha = Math.max(0.1, Math.min(0.9, star.alpha));
+                
+                ctx.fillStyle = `rgba(186, 230, 253, ${star.alpha})`; // sky-200
+                ctx.beginPath();
+                ctx.arc(star.x, star.y, star.size, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            
+            requestAnimationFrame(animate);
+        }
+        animate();
+
+        // ----------------------------------------------------
+        // 主角機進化畫廊控制器
+        // ----------------------------------------------------
+        let playerTankGalleryIdx = 0;
+        const playerTankDetails = [
+            {
+                title: "TIER 1 輕裝偵察戰車 (Light Recon Tank)",
+                img: "cardbank/player_tank/cute_child_style_tank_sticker.png",
+                desc: "基礎款星際戰車。配備等離子光砲，機動性極佳，適合快速前線偵察與初級戰役。"
+            },
+            {
+                title: "TIER 2 重裝電漿戰車 (Heavy Plasma Tank)",
+                img: "cardbank/player_tank/cute_tank_character_illustration.png",
+                desc: "主力升級版重型戰車。車體外殼採用複合鈦合金板，主砲更換為高壓電漿加農砲，火力與抗打擊度顯著提升。"
+            },
+            {
+                title: "TIER 3 終極天罰毀滅者 (Ultimate Destroyer)",
+                img: "cardbank/player_tank/cute_but_threatening_tank_robot.png",
+                desc: "終極毀滅級武裝核心。搭載微型反物質能源矩陣與天罰粒子碎裂砲，具有極強的壓制力與毀滅性範圍傷害！"
+            }
+        ];
+
+        window.openPlayerTankGallery = function() {
+            synth.playTone(500, 1000, 0.1, 'sine', 0.1);
+            playerTankGalleryIdx = activeTier - 1; // 預設顯示目前戰車階級
+            document.getElementById('playerTankGalleryModal').classList.remove('hidden');
+            showPlayerTankGalleryItem();
+        };
+
+        function closePlayerTankGallery() {
+            synth.playTone(1000, 500, 0.1, 'sine', 0.1);
+            document.getElementById('playerTankGalleryModal').classList.add('hidden');
+        }
+
+        document.getElementById('btnClosePlayerTankGallery').onclick = closePlayerTankGallery;
+
+        function showPlayerTankGalleryItem() {
+            const item = playerTankDetails[playerTankGalleryIdx];
+            document.getElementById('playerTankGalleryImg').src = item.img;
+            document.getElementById('playerTankGalleryDesc').innerText = `${item.title}\n\n${item.desc}`;
+            document.getElementById('playerTankGalleryPages').innerText = `${playerTankGalleryIdx + 1} / 3`;
+        }
+
+        document.getElementById('btnPrevPlayerTank').onclick = () => {
+            synth.playClick();
+            playerTankGalleryIdx = (playerTankGalleryIdx - 1 + 3) % 3;
+            showPlayerTankGalleryItem();
+        };
+
+        document.getElementById('btnNextPlayerTank').onclick = () => {
+            synth.playClick();
+            playerTankGalleryIdx = (playerTankGalleryIdx + 1) % 3;
+            showPlayerTankGalleryItem();
+        };
+    </script>
+    <!-- 魔王商店 Modal -->
+    <div id="bossShopModal" class="hidden fixed inset-0 bg-slate-950/90 flex flex-col items-center justify-center backdrop-blur-md z-[60] p-4">
+        <div class="bg-slate-900 border border-indigo-500/30 rounded-3xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 md:p-8 shadow-[0_0_50px_rgba(99,102,241,0.25)] flex flex-col">
+            <!-- Modal 頂部 -->
+            <div class="flex justify-between items-center border-b border-slate-800 pb-4 mb-5">
+                <h2 class="text-2xl md:text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 via-purple-400 to-pink-500 flex items-center gap-2">
+                    <span>🏆</span> 戰利品魔王商店
+                </h2>
+                <button id="btnCloseBossShop" class="text-slate-400 hover:text-white text-2xl transition">✕</button>
+            </div>
+            
+            <!-- 說明 -->
+            <p class="text-xs text-slate-400 leading-relaxed mb-4">
+                在戰役中擊敗魔王即可解鎖購買。購買後的魔王將以迷你形態出現在戰役中隨行護衛！
+            </p>
+
+            <!-- 錢包 -->
+            <div class="bg-indigo-950/30 border border-indigo-500/20 p-4 rounded-2xl flex justify-between items-center mb-5">
+                <span class="text-slate-300 font-medium">可用戰略晶片:</span>
+                <span id="bossShopScrap" class="text-yellow-400 font-black text-2xl">0 ⚙️</span>
+            </div>
+
+            <!-- 魔王品項列表 -->
+            <div id="bossShopList" class="space-y-4 flex-1 overflow-y-auto pr-1">
+                <!-- 由 JS 動態生成 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 魔王畫廊 Modal (Carousel) -->
+    <div id="bossGalleryModal" class="hidden fixed inset-0 bg-slate-950/95 flex flex-col items-center justify-center backdrop-blur-lg z-[70] p-4">
+        <div class="relative max-w-4xl w-full flex flex-col items-center">
+            <!-- 關閉按鈕 -->
+            <button id="btnCloseGallery" class="absolute -top-12 right-0 text-slate-400 hover:text-white text-3xl transition">✕</button>
+            
+            <h3 id="galleryTitle" class="text-xl md:text-2xl font-black text-white mb-4 text-center"></h3>
+            
+            <!-- 圖片與左右切換 -->
+            <div class="relative w-full aspect-[4/3] max-h-[70vh] bg-slate-900 rounded-3xl border border-indigo-500/30 overflow-hidden shadow-2xl flex items-center justify-center">
+                <img id="galleryImg" src="" alt="Boss Concept Art" class="w-full h-full object-contain transition-all duration-300" />
+                
+                <!-- 左右導覽 -->
+                <button id="btnPrevGallery" class="absolute left-4 w-12 h-12 rounded-full bg-slate-950/70 border border-slate-800 text-white font-black hover:bg-slate-800 flex items-center justify-center active:scale-95 transition">◀</button>
+                <button id="btnNextGallery" class="absolute right-4 w-12 h-12 rounded-full bg-slate-950/70 border border-slate-800 text-white font-black hover:bg-slate-800 flex items-center justify-center active:scale-95 transition">▶</button>
+            </div>
+            
+            <!-- 頁碼 -->
+            <div id="galleryPages" class="text-slate-400 text-sm mt-4 tracking-widest font-bold">1 / 4</div>
+        </div>
+    </div>
+
+    <!-- 主角機進化畫廊 Modal (Carousel) -->
+    <div id="playerTankGalleryModal" class="hidden fixed inset-0 bg-slate-950/95 flex flex-col items-center justify-center backdrop-blur-lg z-[70] p-4">
+        <div class="relative max-w-4xl w-full flex flex-col items-center">
+            <!-- 關閉按鈕 -->
+            <button id="btnClosePlayerTankGallery" class="absolute -top-12 right-0 text-slate-400 hover:text-white text-3xl transition">✕</button>
+            
+            <h3 class="text-xl md:text-2xl font-black text-white mb-4 text-center">戰車進化展示庫 (Tank Evolutions)</h3>
+            
+            <!-- 圖片與左右切換 -->
+            <div class="relative w-full aspect-[4/3] max-h-[70vh] bg-slate-900 rounded-3xl border border-blue-500/30 overflow-hidden shadow-2xl flex items-center justify-center">
+                <img id="playerTankGalleryImg" src="" alt="Player Tank Evolution" class="w-full h-full object-contain transition-all duration-300" />
+                
+                <!-- 左右導覽 -->
+                <button id="btnPrevPlayerTank" class="absolute left-4 w-12 h-12 rounded-full bg-slate-950/70 border border-slate-800 text-white font-black hover:bg-slate-800 flex items-center justify-center active:scale-95 transition">◀</button>
+                <button id="btnNextPlayerTank" class="absolute right-4 w-12 h-12 rounded-full bg-slate-950/70 border border-slate-800 text-white font-black hover:bg-slate-800 flex items-center justify-center active:scale-95 transition">▶</button>
+            </div>
+            
+            <!-- 描述 -->
+            <div id="playerTankGalleryDesc" class="text-slate-300 text-sm md:text-base mt-4 text-center max-w-xl font-medium whitespace-pre-line leading-relaxed"></div>
+            <!-- 頁碼 -->
+            <div id="playerTankGalleryPages" class="text-slate-500 text-xs mt-2 tracking-widest font-bold">1 / 3</div>
+        </div>
+    </div>
+</body>
+</html>
